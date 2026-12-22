@@ -1,0 +1,326 @@
+{
+  "answers": {
+    "Add type hints to every function in billing/refunds.py, including return types.": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Add type hints to every function in billing/refunds.py, including the return types, and use the built-in generics rather than the ones from typing.": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Chargeback webhooks arrive twice and sometimes out of order. How do we make the handler safe?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Convert this JSON block to YAML, keeping the key order.": {
+      "confidence": 0.96,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.02,
+        "granite-350m": 0.98
+      }
+    },
+    "Convert this price list from JSON to YAML, keeping the key order.": {
+      "confidence": 0.96,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.98,
+        "granite-350m": 0.02
+      }
+    },
+    "Designing retries for a call that moves money. What is safe here?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Escape this string so it can be used as a literal in a Python regex.": {
+      "confidence": 0.88,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.06,
+        "granite-350m": 0.94
+      }
+    },
+    "How long may we cache an FX rate before a quote we show is a price we cannot honour?": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "How would you split the refunds table in two while writes continue?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "I need the payment error strings below in German, same tone.": {
+      "confidence": 0.92,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.96,
+        "granite-350m": 0.04
+      }
+    },
+    "In billing/, `chargeAmount` should be `amount_cents` everywhere it appears.": {
+      "confidence": 0.98,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.99,
+        "granite-350m": 0.01
+      }
+    },
+    "Index for tenant_id plus a created_at range, sorted by created_at?": {
+      "confidence": 0.46,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.73,
+        "granite-350m": 0.27
+      }
+    },
+    "List every route path declared in this router file.": {
+      "confidence": 0.49,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.25,
+        "granite-350m": 0.75
+      }
+    },
+    "One failed payout stalls the nightly run. How should we break the batch up?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Our chargeback webhook is not idempotent. What is the right shape for it?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Our checkout service times out under load about once an hour and the logs show no errors. How should we work out what is going wrong?": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Passes alone, fails in the suite. Why?": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Payouts run nightly in one batch and a single failure holds the rest. Batch or per-payout?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Per-line rounding leaves our totals a cent off. Where does the rounding belong?": {
+      "confidence": 0.97,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.98,
+        "granite-350m": 0.02
+      }
+    },
+    "Permissions on users or on groups?": {
+      "confidence": 0.49,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.74,
+        "granite-350m": 0.26
+      }
+    },
+    "Plan a zero-downtime split of a 400M row table into two, with active writers.": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Plan a zero-downtime split of the refunds table, with active writers.": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Queue or cron for nightly invoices?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Read the header row off this settlement CSV and list the fields.": {
+      "confidence": 0.86,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.93,
+        "granite-350m": 0.07
+      }
+    },
+    "Rename `chargeAmount` to `amount_cents` across billing/ and update the callers.": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "Rename the variable `cfg` to `config` in src/app.py and update the two call sites.": {
+      "confidence": 0.91,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.04,
+        "granite-350m": 0.96
+      }
+    },
+    "Rewrite this shell script as a Makefile with one target per step.": {
+      "confidence": 0.49,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.25,
+        "granite-350m": 0.75
+      }
+    },
+    "This ledger function has no docstring. Write one from what it does.": {
+      "confidence": 0.62,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.81,
+        "granite-350m": 0.19
+      }
+    },
+    "Translate these four payment failure messages into German.": {
+      "confidence": 0.92,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.96,
+        "granite-350m": 0.04
+      }
+    },
+    "Turn the attached tariff JSON into equivalent YAML.": {
+      "confidence": 0.71,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.85,
+        "granite-350m": 0.15
+      }
+    },
+    "Users see a stale count for a few seconds after they act. Is that worth fixing, and how would we decide?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "We cache FX rates for quotes. What decides the TTL here?": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.99,
+        "granite-350m": 0.01
+      }
+    },
+    "We round tax per line and the invoice total is a cent out. How should we decide where to round?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "What are the column names in the first line of this CSV?": {
+      "confidence": 0.47,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.26,
+        "granite-350m": 0.74
+      }
+    },
+    "What are the column names in the first line of this invoice export?": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "What retry policy would you write for a payment capture that may charge twice?": {
+      "confidence": 1.0,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    },
+    "What should we key a response cache on for an endpoint that takes a tenant, a filter set and a page number?": {
+      "confidence": 0.77,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.88,
+        "granite-350m": 0.12
+      }
+    },
+    "Write a docstring for the function below describing its arguments, its return value and the exception it raises, in the same style as the other functions in the file.": {
+      "confidence": 0.26,
+      "model": "granite-350m",
+      "probabilities": {
+        "granite-micro": 0.37,
+        "granite-350m": 0.63
+      }
+    },
+    "Write a docstring for the ledger posting function below, arguments and return value.": {
+      "confidence": 0.9,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 0.95,
+        "granite-350m": 0.05
+      }
+    },
+    "billing/refunds.py has no annotations. Add them.": {
+      "confidence": 0.99,
+      "model": "granite-micro",
+      "probabilities": {
+        "granite-micro": 1.0,
+        "granite-350m": 0.0
+      }
+    }
+  },
+  "jev_model": "jev-latest",
+  "policy": "7792a06a44ab71cb"
+}

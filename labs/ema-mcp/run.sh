@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Zenable, Inc.
 #
 # One command: bring up the whole EMA topology from nothing and run the demo.
 #   ./run.sh          full demo (happy path + deny paths + security negatives)
@@ -8,19 +9,33 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
-IMAGE="${KC_IMAGE:-ceposta/keycloak:id-jag}"
+# Digest-pinned: `id-jag` is a mutable tag on a personal Docker Hub account.
+IMAGE="${KC_IMAGE:-ceposta/keycloak:id-jag@sha256:5d945dc3e04fa616eae7ad883f158f32951503f465dfedd0ab866e0a38bb8934}"
 CONTAINER=kc-idjag
+
+stop_mcp() {
+  local process='[p]ython mcp_server\.py$'
+  pkill -u "$EUID" -f "$process" || true
+  for _ in {1..50}; do
+    if ! pgrep -u "$EUID" -f "$process" >/dev/null; then
+      return
+    fi
+    sleep 0.1
+  done
+  echo "MCP server did not stop" >&2
+  return 1
+}
 
 down() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-  pkill -f "python mcp_server.py" >/dev/null 2>&1 || true
+  stop_mcp
   echo "torn down"
 }
 
 up() {
   echo "==> starting Keycloak ($IMAGE)"
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-  docker run -d --name "$CONTAINER" -p 8480:8480 \
+  docker run -d --name "$CONTAINER" -p 127.0.0.1:8480:8480 \
     -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
     "$IMAGE" start-dev --http-port=8480 >/dev/null
   for i in $(seq 1 120); do
@@ -37,7 +52,7 @@ up() {
   uv sync --quiet
 
   echo "==> starting MCP server on :9100"
-  pkill -f "python mcp_server.py" >/dev/null 2>&1 || true
+  stop_mcp
   (uv run python mcp_server.py >/tmp/ema-mcp.log 2>&1 &)
   for i in $(seq 1 30); do
     curl -sf http://localhost:9100/.well-known/oauth-protected-resource/mcp >/dev/null 2>&1 \

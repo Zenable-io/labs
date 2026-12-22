@@ -1,0 +1,3 @@
+16:12:26 INFO    jev_router.server route -> granite-350m src=fixture  conf=0.98 {'granite-micro': 0.01, 'granite-350m': 0.99}
+16:12:27 INFO    jev_router.server route -> granite-micro src=fixture  conf=1.00 {'granite-micro': 1.0, 'granite-350m': 0.0}
+16:12:57 INFO    jev_router.server route -> granite-micro src=exact    conf=1.00 {'granite-micro': 1.0, 'granite-350m': 0.0}

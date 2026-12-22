@@ -1,0 +1,3 @@
+http=200  total=1.271732s
+16:13:17 WARNING jev_router.decide jev call failed, routing to granite-350m: All connection attempts failed
+16:13:17 INFO    jev_router.server route -> granite-350m src=fallback conf=0.00

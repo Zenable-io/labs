@@ -1,0 +1,16 @@
+corpus: deliberative 36, mechanical 30
+
+stream unique: 66 requests over 66 distinct messages
+graded against one fresh answer per distinct message
+
+cache           keys    hit%  jev calls  agree on hits
+exact             66    0.0%         66              -
+exact+bucket      13   80.3%         13          71.7%
+
+5 buckets held requests that route two different ways:
+  other|xs|prose|none|first    {'granite-350m': 11, 'granite-micro': 4}
+  read|xs|prose|none|first     {'granite-350m': 5, 'granite-micro': 5}
+  write|xs|prose|none|first    {'granite-350m': 3, 'granite-micro': 3}
+  edit|s|prose|none|first      {'granite-350m': 2, 'granite-micro': 2}
+  reason|s|prose|none|first    {'granite-350m': 1, 'granite-micro': 1}
+whichever request lands first owns the bucket until the entry expires

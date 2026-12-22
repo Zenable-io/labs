@@ -1,11 +1,11 @@
-"""An ACP client that grants every callback the agent asks for.
+"""Copyright (c) 2026 Zenable, Inc. An ACP client that grants every callback the agent asks for.
 
 This is the "before" half of the experiment. It does what an editor does --
 initialize, open a session, then serve the agent's inbound requests -- with no
 policy at all. The writes and commands are real, so ALLOWED means the agent
 actually reached the machine.
 
-    python3 permissive_client.py -- python3 demanding_agent.py
+    uv run --no-project python permissive_client.py -- uv run --no-project python demanding_agent.py
 
 Standard library only.
 """
