@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch a client_credentials access token for one agent. Prints the raw JWT.
+# Copyright (c) 2026 Zenable, Inc. Fetch a client_credentials access token for one agent. Prints the raw JWT.
 #
 #   ./scripts/get-token.sh agent-b-planner agent-b-secret
 set -euo pipefail
@@ -12,4 +12,4 @@ args=(-d grant_type=client_credentials -d "client_id=${CLIENT_ID}" -d "client_se
 [[ $# -ge 3 ]] && args+=(-d "scope=$3")
 
 curl -sf -X POST "${ISSUER}/protocol/openid-connect/token" "${args[@]}" \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+  | uv run --no-project python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'

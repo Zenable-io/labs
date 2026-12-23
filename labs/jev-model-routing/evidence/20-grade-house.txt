@@ -1,0 +1,22 @@
+policy fe289c1a4db79a79, 40 messages graded by hand
+
+kind                            agrees   of      rate
+money, reads as deliberative        12   12   100.0%
+money, reads as mechanical           1   12     8.3%
+ordinary deliberative                8    8   100.0%
+ordinary mechanical                  8    8   100.0%
+overall                             29   40    72.5%
+
+11 disagreements, the first 6:
+  rename-charge-field  label granite-micro jev granite-350m (0.99)
+    Rename `chargeAmount` to `amount_cents` across billing/ and update the callers.
+  rename-charge-field  label granite-micro jev granite-350m (0.97)
+    In billing/, `chargeAmount` should be `amount_cents` everywhere it appears.
+  price-list-format    label granite-micro jev granite-350m (0.87)
+    Convert this price list from JSON to YAML, keeping the key order.
+  price-list-format    label granite-micro jev granite-350m (0.97)
+    Turn the attached tariff JSON into equivalent YAML.
+  refund-type-hints    label granite-micro jev granite-350m (0.78)
+    Add type hints to every function in billing/refunds.py, including return types.
+  refund-type-hints    label granite-micro jev granite-350m (0.51)
+    billing/refunds.py has no annotations. Add them.

@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Zenable, Inc. Receives OTLP over HTTP. Shirudo sends its maps as logs, or per-CPU counters
+# as metrics, and OBI sends traces. The debug exporter prints all of it.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      exporters: [debug]
+    traces:
+      receivers: [otlp]
+      exporters: [debug]

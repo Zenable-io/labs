@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Zenable, Inc.
 #
 # Security properties EMA is supposed to give you. Each of these MUST fail.
 set -uo pipefail
@@ -65,7 +66,7 @@ echo "== 5. confused deputy: a token from the SAME AS but bound to a DIFFERENT r
 WRONG=$(curl -s -X POST "$VEN_TU" -d grant_type=client_credentials \
   -d client_id=other-mcp-client -d client_secret=other-secret | jq -r '.access_token // empty')
 if [ -n "$WRONG" ]; then
-  echo "   decoy token aud: $(cut -d. -f2 <<<"$WRONG" | python3 -c 'import sys,json,base64;s=sys.stdin.read().strip();print(json.loads(base64.urlsafe_b64decode(s+"="*(-len(s)%4))).get("aud"))')"
+  echo "   decoy token aud: $(cut -d. -f2 <<<"$WRONG" | uv run python -c 'import sys,json,base64;s=sys.stdin.read().strip();print(json.loads(base64.urlsafe_b64decode(s+"="*(-len(s)%4))).get("aud"))')"
   check "MCP server rejects a validly-signed token bound elsewhere" "401" "$(mcp_call "$WRONG")"
 else
   echo "  ✗ could not mint decoy token"; fail=$((fail+1))

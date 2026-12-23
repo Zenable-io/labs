@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate everything in evidence/ from the running rig.
+# Copyright (c) 2026 Zenable, Inc. Regenerate everything in evidence/ from the running rig.
 #
 # The lab quotes these files verbatim. Regenerating them is how we find out
 # that a Keycloak upgrade changed a claim name before a reader does.
@@ -25,9 +25,9 @@ import sys; print(f'python: {sys.version.split()[0]}')")
 
 echo "==> discovery + jwks"
 curl -fsS http://localhost:8080/realms/agent-identity/.well-known/openid-configuration \
-  | python3 -m json.tool > "$EV"/discovery.json
+  | uv run --no-project python -m json.tool > "$EV"/discovery.json
 curl -fsS http://localhost:8080/realms/agent-identity/protocol/openid-connect/certs \
-  | python3 -m json.tool > "$EV"/jwks.json
+  | uv run --no-project python -m json.tool > "$EV"/jwks.json
 
 echo "==> tokens (bound vs bearer)"
 (cd agent && uv run python dump_tokens.py) > "$EV"/tokens-decoded.txt

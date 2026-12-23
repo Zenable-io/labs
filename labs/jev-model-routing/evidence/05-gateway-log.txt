@@ -1,0 +1,3 @@
+gen_ai.request.model=granite4:350m
+gen_ai.request.model=granite4:micro
+gen_ai.request.model=granite4:micro

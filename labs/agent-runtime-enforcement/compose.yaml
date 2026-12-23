@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Zenable, Inc.
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    # 4318 is OTLP/HTTP, on the sandbox's loopback only. The Shirudo VM reaches
+    # it as 10.0.2.2. 8000 is taken on the sandbox, so never publish there.
+    ports:
+      - "127.0.0.1:4318:4318"
+
+  # Optional: OpenTelemetry eBPF Instrumentation on Ollama, one server span per
+  # model call whether goose runs here or in the VM. Ollama is long-lived, so
+  # OBI attaches once; goose keeps one connection open for a whole run, which
+  # OBI would report as a single span. `docker compose --profile obi up`.
+  obi:
+    image: otel/ebpf-instrument:v1.0.0
+    profiles: [obi]
+    pid: host
+    privileged: true
+    network_mode: host
+    environment:
+      OTEL_EBPF_OPEN_PORT: "11434"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # The default holds spans for 15 s; a learner reads them right after.
+      OTEL_EBPF_OTLP_TRACES_BATCH_TIMEOUT: 1s
+    depends_on:
+      - collector

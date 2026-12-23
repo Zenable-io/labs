@@ -1,0 +1,13 @@
+[package]
+name = "agentdeny"
+description = "Deny credential opens by the agent's process tree"
+license = "GPL-2.0 OR BSD-2-Clause"
+authors = ["Zenable labs"]
+
+[[upatches]]
+source = "agentdeny.bpf.c"
+
+[[upatches.policy]]
+id = "agent"
+bit = 0x1
+paths = ["/usr/local/bin/goose"]
