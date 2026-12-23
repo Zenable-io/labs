@@ -1,4 +1,4 @@
-"""An ACP proxy that audits every frame and can refuse the agent's callbacks.
+"""Copyright (c) 2026 Zenable, Inc. An ACP proxy that audits every frame and can refuse the agent's callbacks.
 
 ACP is bidirectional: after the handshake the agent calls BACK into the client
 to read files, write files, and run terminal commands. Those inbound calls are
@@ -7,7 +7,7 @@ refused by anything sitting on the wire -- which is what this does.
 
 Run it wherever the client expects the agent binary:
 
-    python3 acp_policy_proxy.py --deny fs/write_text_file --audit audit.jsonl -- goose acp
+    uv run --no-project python acp_policy_proxy.py --deny fs/write_text_file --audit audit.jsonl -- goose acp
 
 Standard library only.
 """

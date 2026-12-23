@@ -1,11 +1,11 @@
-"""Speak the ACP handshake to a real agent and report what it negotiated.
+"""Copyright (c) 2026 Zenable, Inc. Speak the ACP handshake to a real agent and report what it negotiated.
 
 Standard library only. No model, no API key, no network -- `initialize` is
 answered before an agent ever resolves a provider, which is what makes the
 whole capability exchange inspectable offline.
 
-    python3 acp_handshake.py            # spawns `goose acp`
-    python3 acp_handshake.py -- my-agent --flag
+    uv run --no-project python acp_handshake.py            # spawns `goose acp`
+    uv run --no-project python acp_handshake.py -- my-agent --flag
 """
 
 from __future__ import annotations

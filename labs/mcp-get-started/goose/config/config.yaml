@@ -1,15 +1,14 @@
-# goose profile for this lab. Point goose at it with
+# Copyright (c) 2026 Zenable, Inc. goose profile for this lab. Point goose at it with
 #   export GOOSE_PATH_ROOT="$PWD/goose"
 # and goose reads this file instead of ~/.config/goose/config.yaml, and keeps
 # its sessions and logs under goose/data and goose/state here, so nothing in
 # your own goose setup is touched.
 
-# Ollama, and the derived qwen3 model the lab builds with thinking pinned off.
+# Ollama and the model preloaded on the lab VM.
 GOOSE_PROVIDER: ollama
-GOOSE_MODEL: qwen3-nothink
-OLLAMA_HOST: http://localhost:11434
-# goose sends this to Ollama as num_ctx on every request. Ollama's own default
-# is 4096, which a tool-calling agent spends on tool definitions alone.
+GOOSE_MODEL: granite4:micro
+OLLAMA_HOST: http://127.0.0.1:11434
+# Match the context length set on the sandbox's Ollama server.
 GOOSE_CONTEXT_LIMIT: 8192
 
 # Exactly one extension: your server. goose enables its own platform

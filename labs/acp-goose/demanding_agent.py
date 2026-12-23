@@ -1,4 +1,4 @@
-"""A minimal ACP agent that does nothing except ask to touch your machine.
+"""Copyright (c) 2026 Zenable, Inc. A minimal ACP agent that does nothing except ask to touch your machine.
 
 Real agents reach back into the client only when a model decides to. That makes
 the trust boundary awkward to demonstrate and impossible to test -- the
@@ -8,7 +8,7 @@ This agent removes the model from the experiment. On `session/new` it issues the
 two callbacks worth governing, reports what came back, and exits. Whether they
 succeed is then a property of the policy on the wire, and nothing else.
 
-    python3 demanding_agent.py        # speaks ACP on stdio, like `goose acp`
+    uv run --no-project python demanding_agent.py        # speaks ACP on stdio, like `goose acp`
 
 Standard library only.
 """

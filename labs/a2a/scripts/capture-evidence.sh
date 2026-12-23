@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reruns every step of the lab and writes the raw output to evidence/.
+# Copyright (c) 2026 Zenable, Inc. Reruns every step of the lab and writes the raw output to evidence/.
 # Everything quoted in the published lab comes from these files.
 set -uo pipefail
 
@@ -21,15 +21,15 @@ echo "==> versions"
 } > "${EV}/versions.txt" 2>&1
 
 echo "==> agent cards"
-curl -s http://localhost:9001/.well-known/agent-card.json | python3 -m json.tool > "${EV}/card-forecast-signed.json"
-curl -s http://localhost:9002/.well-known/agent-card.json | python3 -m json.tool > "${EV}/card-planner.json"
-curl -s http://localhost:9009/.well-known/agent-card.json | python3 -m json.tool > "${EV}/card-rogue.json"
+curl -s http://localhost:9001/.well-known/agent-card.json | uv run python -m json.tool > "${EV}/card-forecast-signed.json"
+curl -s http://localhost:9002/.well-known/agent-card.json | uv run python -m json.tool > "${EV}/card-planner.json"
+curl -s http://localhost:9009/.well-known/agent-card.json | uv run python -m json.tool > "${EV}/card-rogue.json"
 
 echo "==> keycloak discovery + jwks"
 curl -s http://localhost:8080/realms/a2a-workshop/.well-known/openid-configuration \
-  | python3 -m json.tool > "${EV}/keycloak-discovery.json"
+  | uv run python -m json.tool > "${EV}/keycloak-discovery.json"
 curl -s http://localhost:8080/realms/a2a-workshop/protocol/openid-connect/certs \
-  | python3 -m json.tool > "${EV}/keycloak-jwks.json"
+  | uv run python -m json.tool > "${EV}/keycloak-jwks.json"
 
 echo "==> decoded tokens for every client"
 {
@@ -39,7 +39,7 @@ echo "==> decoded tokens for every client"
     echo "--- ${id}"
     "${HERE}/scripts/get-token.sh" "${id}" "${secret}" \
       | "${HERE}/scripts/decode-jwt.py" \
-      | python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["payload"]; print(json.dumps({k:p.get(k) for k in ("iss","aud","azp","scope","typ","exp")}, indent=2))'
+      | uv run python -c 'import json,sys; d=json.load(sys.stdin); p=d["payload"]; print(json.dumps({k:p.get(k) for k in ("iss","aud","azp","scope","typ","exp")}, indent=2))'
   done
 } > "${EV}/tokens-decoded.txt" 2>&1
 
@@ -87,7 +87,7 @@ async def main():
 
 asyncio.run(main())
 " > "${EV}/extended-card.txt" 2>&1
-python3 -c "
+uv run python -c "
 import json
 public = json.load(open('${EV}/card-forecast-signed.json'))
 print('skills on the PUBLIC card:', [s['id'] for s in public['skills']])
