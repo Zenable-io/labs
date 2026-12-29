@@ -31,7 +31,7 @@ A lab can need many tools and system settings that its README doesn't list. We s
 |---|---|
 | [`a2a`](labs/a2a) | Build two agents that discover and call each other over the A2A protocol, with Keycloak issuing every credential. Deep dives on agent cards and agent identity. |
 | [`acp-goose`](labs/acp-goose) | Speak the Agent Client Protocol to a real agent by hand, then watch the agent reach back for your filesystem and your shell, and put a policy on the wire that refuses it. |
-| [`advanced-mcp`](labs/advanced-mcp) | Step-up authorization, client and server caching, and idempotent retries with FastMCP. |
+| [`advanced-mcp`](labs/advanced-mcp) | Step-up authorization, client and server caching, idempotent retries, and events with FastMCP. |
 | [`agentgateway-mcp`](labs/agentgateway-mcp) | Put a gateway between your agent and your MCP servers. Watch every tool call in access logs, metrics and traces, serve two servers from one endpoint, and refuse the calls you never wanted, all without touching a line of server code. |
 | [`ema-mcp`](labs/ema-mcp) | Get hands-on with Enterprise-Managed Authorization (EMA) and the ID-JAG grant. Stand up a real MCP client, an enterprise IdP, and a vendor authorization server locally, watch an agent get authorized with no consent screen, then run an attack suite against the security properties that make it safe. |
 | [`mcp-get-started`](labs/mcp-get-started) | Learn what an MCP host, client, and server actually are. Write an MVP server with FastMCP, test it with a scripted client, move it into a container, connect goose to it without changing a line of server code, and hand it work to finish while you wait. |

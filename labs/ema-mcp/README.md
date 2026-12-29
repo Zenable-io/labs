@@ -722,11 +722,13 @@ docker exec kc-idjag "$KCADM" get "clients/$CLIENT_UUID" -r enterprise \
   | jq '.attributes | with_entries(select(.key | startswith("idjag.")))'
 ```
 
-The attributes set the scope ceiling and the client pairing:
+The first attribute is the scope ceiling. The second is the client ID this client has at the vendor's authorization server:
 
 ```console
-idjag.permitted.scopes.at.vendor-as-stub   the scope ceiling
-idjag.clientid.at.vendor-as-stub           the client ↔ AS pairing
+{
+  "idjag.permitted.scopes.at.vendor-as-stub": "findings.read findings.write",
+  "idjag.clientid.at.vendor-as-stub": "mcp-client"
+}
 ```
 
 Let's watch one denial end to end. Try to get an assertion for an authorization server nobody approved:

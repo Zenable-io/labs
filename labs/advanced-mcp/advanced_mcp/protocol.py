@@ -19,7 +19,6 @@ from fastmcp import Client, FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import RemoteAuthProvider, require_scopes, restrict_tag
 from fastmcp.server.auth.providers.jwt import JWTVerifier
-from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import AuthMiddleware
 from joserfc import jwk, jwt
 from mcp.client.auth import OAuthClientProvider
@@ -53,11 +52,12 @@ from advanced_mcp.cache import (
     ALICE,
     PROD,
     READ,
-    AuthorizationContext,
     DeploymentStatus,
     Identity,
     ResultCache,
+    caller_context,
 )
+from advanced_mcp.events import DeploymentFinished, deployment_events
 
 ALL_SCOPES = frozenset({READ, PROD})
 PROTOCOL = "2026-07-28"
@@ -197,10 +197,17 @@ def challenge_for(state: LabState, scopes: list[str]) -> str:
 class ScopeChallengeMiddleware:
     """HTTP preflight because FastMCP tool middleware emits JSON-RPC errors."""
 
-    def __init__(self, app: ASGIApp, state: LabState, verifier: JWTVerifier) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        state: LabState,
+        verifier: JWTVerifier,
+        event_methods: frozenset[str],
+    ) -> None:
         self.app = app
         self.state = state
         self.verifier = verifier
+        self.event_methods = event_methods
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
@@ -234,6 +241,7 @@ class ScopeChallengeMiddleware:
                 else (
                     [READ]
                     if message.get("method") == "resources/read"
+                    or message.get("method") in self.event_methods
                     or params.get("name") == "inspect_deployments"
                     else []
                 )
@@ -478,19 +486,12 @@ def callback_app(state: LabState) -> Starlette:
     return Starlette(routes=[Route("/callback", callback)])
 
 
-def caller_context() -> AuthorizationContext:
-    token = get_access_token()
-    if token is None or not token.subject:
-        raise PermissionError("Authenticated identity required")
-    return AuthorizationContext(
-        tenant=token.claims["tenant"],
-        subject=token.subject,
-        scopes=frozenset(token.scopes),
-    )
-
-
 def mcp_app(
-    state: LabState, mode: Mode, cache_scope: Literal["private", "public"]
+    state: LabState,
+    mode: Mode,
+    cache_scope: Literal["private", "public"],
+    *,
+    streaming: bool,
 ) -> ASGIApp:
     verifier = JWTVerifier(
         public_key=state.key.as_pem(private=False).decode(),
@@ -518,6 +519,8 @@ def mcp_app(
         cache_ttl=30,
         cache_scope=cache_scope,
     )
+    events = deployment_events()
+    mcp.add_extension(events)
 
     def read_status() -> DeploymentStatus:
         caller = caller_context()
@@ -577,6 +580,13 @@ def mcp_app(
                 arguments=arguments.model_dump(),
                 execution_count=len(state.executions),
             )
+            await events.emit(
+                DeploymentFinished(
+                    tenant=caller.tenant,
+                    environment=arguments.environment,
+                    release=arguments.release,
+                )
+            )
             result = f"Deployed {arguments.release} to {arguments.environment}"
             if operation_key:
                 state.completed[key] = CompletedOperation(
@@ -585,12 +595,23 @@ def mcp_app(
             return result
 
     asgi_middleware = (
-        [Middleware(ScopeChallengeMiddleware, state=state, verifier=verifier)]
+        [
+            Middleware(
+                ScopeChallengeMiddleware,
+                state=state,
+                verifier=verifier,
+                event_methods=frozenset(b.method for b in events.methods()),
+            )
+        ]
         if mode == "bridge"
         else []
     )
     app = mcp.http_app(
-        path="/mcp", json_response=True, stateless_http=True, middleware=asgi_middleware
+        path="/mcp",
+        # A single JSON response cannot carry a push stream.
+        json_response=not streaming,
+        stateless_http=True,
+        middleware=asgi_middleware,
     )
     return WireTrace(app, state)
 
@@ -632,6 +653,7 @@ async def running_lab(
     *,
     cache_scope: Literal["private", "public"] = "private",
     application_cache: Literal["off", "broken", "fixed"] = "off",
+    streaming: bool = False,
 ) -> AsyncIterator[LabState]:
     mcp_socket, auth_socket, callback_socket = (
         reserve_socket(),
@@ -648,7 +670,7 @@ async def running_lab(
     async with (
         serve(authorization_app(state), auth_socket),
         serve(callback_app(state), callback_socket),
-        serve(mcp_app(state, mode, cache_scope), mcp_socket),
+        serve(mcp_app(state, mode, cache_scope, streaming=streaming), mcp_socket),
     ):
         yield state
 

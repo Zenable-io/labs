@@ -524,7 +524,7 @@ goose --version
 ```
 
 ```console
-1.53.0
+1.61.1
 ```
 
 ### Claude Code
@@ -604,18 +604,16 @@ chatrecall:	      enabled: false
 code_execution:	      enabled: false
 developer:	      enabled: true
 extensionmanager:	      enabled: true
-orchestrator:	      enabled: false
 scheduler:	      enabled: true
-skills:	      enabled: true
 summarize:	      enabled: false
 summon:	      enabled: true
 todo:	      enabled: false
 tom:	      enabled: true
 ```
 
-Eight of thirteen on, before a single MCP server has been added. Each contributes tools to the list the model picks from: `analyze`, `delegate`, `load_skill`, `create_app`, `manage_extensions` and more, about a dozen tools next to the gateway's three. Given that list and asked to add two numbers, the model has many unrelated tools to choose from. Keep just the gateway extension enabled for this exercise.
+Seven of eleven on, before a single MCP server has been added. Each contributes tools to the list the model picks from: `shell`, `analyze`, `delegate`, `create_app`, `manage_extensions` and more. With the `load_skill` tool goose always offers, that's 17 tools next to the gateway's three. Given that list and asked to add two numbers, the model has many unrelated tools to choose from. Keep just the gateway extension enabled for this exercise.
 
-The profile lists all thirteen with `enabled: false` rather than only the ones that matter today, because goose treats any it can't find as enabled by default. `goose session --no-profile` would get the same result in one flag; a file you can read shows exactly what the agent was given.
+The profile lists all eleven with `enabled: false` rather than only the ones that matter today, because goose treats any it can't find as enabled by default. `goose session --no-profile` would get the same result in one flag; a file you can read shows exactly which extensions the agent was given.
 
 </details>
 
@@ -637,7 +635,7 @@ On first launch, goose may ask whether to share anonymous usage data. Choose **N
 Ask for something that needs two different servers:
 
 ```prompt
-Use the get-started_add tool to compute 20260825 + 101, then list the open tickets.
+Use get-started_add to compute 20260825 + 101, then use tickets_list_tickets to list the open tickets.
 ```
 
 ### Claude Code

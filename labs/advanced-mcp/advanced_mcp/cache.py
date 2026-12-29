@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable
 from typing import Literal
 
+from fastmcp.server.dependencies import get_access_token
 from pydantic import BaseModel, ConfigDict, Field
 
 READ = "deploy:read"
@@ -28,6 +29,17 @@ class AuthorizationContext(Identity):
     def require(self, scope: str) -> None:
         if scope not in self.scopes:
             raise PermissionError(f"Missing scope: {scope}")
+
+
+def caller_context() -> AuthorizationContext:
+    token = get_access_token()
+    if token is None or not token.subject:
+        raise PermissionError("Authenticated identity required")
+    return AuthorizationContext(
+        tenant=token.claims["tenant"],
+        subject=token.subject,
+        scopes=frozenset(token.scopes),
+    )
 
 
 class DeploymentStatus(BaseModel):
