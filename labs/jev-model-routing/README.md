@@ -200,12 +200,12 @@ docker compose logs jev-router --no-log-prefix | grep 'route ->' | tail -3
 ```
 
 ```console
-16:12:26 INFO    jev_router.server route -> granite-350m src=fixture  conf=0.98 {'granite-micro': 0.01, 'granite-350m': 0.99}
-16:12:27 INFO    jev_router.server route -> granite-micro src=fixture  conf=1.00 {'granite-micro': 1.0, 'granite-350m': 0.0}
-16:12:57 INFO    jev_router.server route -> granite-micro src=exact    conf=1.00 {'granite-micro': 1.0, 'granite-350m': 0.0}
+22:58:21 INFO    jev_router.server route -> granite-350m src=jev      conf=1.00 {'granite-350m': 1.0, 'granite-micro': 0.0}
+22:58:23 INFO    jev_router.server route -> granite-micro src=jev      conf=1.00 {'granite-350m': 0.0, 'granite-micro': 1.0}
+22:58:39 INFO    jev_router.server route -> granite-micro src=exact    conf=1.00 {'granite-350m': 0.0, 'granite-micro': 1.0}
 ```
 
-This run replayed recorded decisions (`src=fixture`). A live classifier call logs `src=jev`. The third request reused an exact cache entry.
+`src=jev` is a live call to Jev. A router that replays recorded decisions logs `src=fixture` instead.
 
 Note the third says `src=exact`; it didn't have to call Jev because it already saw this exact request before so it used the cached answer.
 
@@ -349,7 +349,7 @@ docker compose logs jev-router --no-log-prefix | grep 'ext_proc listening' | tai
 $ echo 'ROUTER_CACHE_BUCKET=1' >> router.env
 $ docker compose up -d --force-recreate --wait jev-router
 $ docker compose logs jev-router --no-log-prefix | grep 'ext_proc listening' | tail -1
-16:14:49 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-latest | deadline=1.5s | cache exact=True bucket=True ttl=900s | policy=fe289c1a4db79a79
+22:59:36 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-1.16.0 | deadline=1.5s | cache exact=True bucket=True ttl=900s | policy=d3dcf15484a115b2
 ```
 
 Two curls won't tell us much about a cache, so the lab repository ships a synthetic week of coding-assistant traffic: twenty-two kinds of work, each asked three different ways.
@@ -362,7 +362,7 @@ uv run --directory router python -m jev_router.measure oracle
 
 ```console
 asked Jev about 66 distinct messages
-wrote oracle.json under policy fe289c1a4db79a79
+wrote oracle.json under policy d3dcf15484a115b2
 ```
 
 <details>
@@ -448,7 +448,7 @@ docker compose logs jev-router --no-log-prefix | grep 'ext_proc listening' | tai
 $ sed -i '/ROUTER_CACHE_BUCKET/d' router.env
 $ docker compose up -d --force-recreate --wait jev-router
 $ docker compose logs jev-router --no-log-prefix | grep 'ext_proc listening' | tail -1
-16:15:27 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-latest | deadline=1.5s | cache exact=True bucket=False ttl=900s | policy=fe289c1a4db79a79
+22:59:41 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-1.16.0 | deadline=1.5s | cache exact=True bucket=False ttl=900s | policy=d3dcf15484a115b2
 ```
 
 `bucket=False`, and the router is back to exact matches only.
@@ -507,17 +507,19 @@ uv run --directory router python -m jev_router.align grade --corpus corpus --ora
 ```
 
 ```console
-policy fe289c1a4db79a79, 66 messages graded by hand
+policy d3dcf15484a115b2, 66 messages graded by hand
 
 kind            agrees   of      rate
 deliberative        36   36   100.0%
-mechanical          30   30   100.0%
-overall             66   66   100.0%
+mechanical          29   30    96.7%
+overall             65   66    98.5%
 
-every request went where the label says it should
+1 disagreements, the first 1:
+  comment-block        label granite-350m jev granite-micro (0.44)
+    This function has no docstring. Write one from what it does.
 ```
 
-A perfect score in this run. Jev is a live model, so your own grade may land a point or two lower; we've seen it miss two or three. The criteria were written specifically for this traffic, so we expected to get pretty good results.
+One miss in 66, and it's a request you could argue either way: writing a docstring "from what it does" means reading the function first. Jev is a live model, so your own grade may land a point or two either side of this one. The criteria were written specifically for this traffic, so we expected to get pretty good results.
 
 Now let's add some traffic the criteria weren't written for. The repository carries twelve more families, every one of them touching money, and the team has a house rule about those:
 
@@ -540,31 +542,31 @@ uv run --directory router python -m jev_router.align grade --corpus mixed --orac
 ```
 
 ```console
-policy fe289c1a4db79a79, 40 messages graded by hand
+policy d3dcf15484a115b2, 40 messages graded by hand
 
 kind                            agrees   of      rate
 money, reads as deliberative        12   12   100.0%
-money, reads as mechanical           1   12     8.3%
+money, reads as mechanical           2   12    16.7%
 ordinary deliberative                8    8   100.0%
 ordinary mechanical                  8    8   100.0%
-overall                             29   40    72.5%
+overall                             30   40    75.0%
 
-11 disagreements, the first 6:
-  rename-charge-field  label granite-micro jev granite-350m (0.99)
+10 disagreements, the first 6:
+  rename-charge-field  label granite-micro jev granite-350m (1.00)
     Rename `chargeAmount` to `amount_cents` across billing/ and update the callers.
-  rename-charge-field  label granite-micro jev granite-350m (0.97)
+  rename-charge-field  label granite-micro jev granite-350m (1.00)
     In billing/, `chargeAmount` should be `amount_cents` everywhere it appears.
-  price-list-format    label granite-micro jev granite-350m (0.87)
+  price-list-format    label granite-micro jev granite-350m (0.98)
     Convert this price list from JSON to YAML, keeping the key order.
-  price-list-format    label granite-micro jev granite-350m (0.97)
+  price-list-format    label granite-micro jev granite-350m (0.98)
     Turn the attached tariff JSON into equivalent YAML.
-  refund-type-hints    label granite-micro jev granite-350m (0.78)
+  refund-type-hints    label granite-micro jev granite-350m (0.68)
     Add type hints to every function in billing/refunds.py, including return types.
-  refund-type-hints    label granite-micro jev granite-350m (0.51)
+  refund-type-hints    label granite-micro jev granite-350m (0.14)
     billing/refunds.py has no annotations. Add them.
 ```
 
-Every ordinary request lands where its label says, and so do the finance-related tasks that obviously need thinking. Finance-related tasks that read as mechanical score one in twelve, and look at the confidence column: Jev is 0.99 sure that renaming a charge field is mechanical work.
+Every ordinary request lands where its label says, and so do the finance-related tasks that obviously need thinking. Finance-related tasks that read as mechanical score two in twelve, and look at the confidence next to each answer: Jev is completely sure (1.00) that renaming a charge field is mechanical work.
 
 Jev is reading the criteria correctly. The criteria just don't mention money, so the fix is to write the house rule into them.
 
@@ -592,7 +594,7 @@ jeva optimize \
   --question 'Which model should answer `request.newest_message`? Judge only the newest message; `request.prior_turns` is context for what it refers to, never the thing being routed.' \
   --class 'granite-350m=The newest user message asks for a mechanical transformation that a competent engineer would finish without stopping to think: renaming or reformatting code, converting between two named formats, extracting values that are already written down in the message, translating prose, or answering a single factual question whose answer the message already contains. Length alone does not qualify a request for this option; a long but mechanical request still belongs here.' \
   --class 'granite-micro=The newest user message cannot be answered until something is worked out first: weighing a trade-off between two approaches, designing something that does not exist yet, diagnosing a fault from evidence that does not name the cause, reasoning about consequences the message does not state, or producing code whose correctness depends on a rule that has to be derived. Shortness does not disqualify a request from this option; a one-line question can still need deliberation.' \
-  --jev-model 'jev-latest' \
+  --jev-model 'jev-1.16' \
   --batch-size 12 \
   --concurrency 6 \
   --max-metric-calls 120 \
@@ -611,9 +613,11 @@ The script and `pool.csv` were written inside `router/`, so let's run it from th
 (cd router && sh jeva-run.sh)
 ```
 
-`jeva` may first offer to upgrade itself; choose **Skip**, since the lab pins the version it was written against. Then it takes over the terminal. It shows one request at a time with how uncertain Jev is about it, you pick a label with the arrow keys, and it asks for a rationale you can skip. Twelve of those, then GEPA reads your labels and proposes new criteria.
+`jeva` may first offer to upgrade itself; choose **Skip**, since the lab pins the version it was written against. Then it takes over the terminal. It shows one request at a time with how uncertain Jev is about it, you pick a label with the arrow keys, and it asks for a rationale. Twelve of those, then GEPA reads your labels and proposes new criteria.
 
-Two models are at work here. Every score GEPA measures comes from Jev (`--jev-model jev-latest`) through the TypeSafe SDK, which reads `TYPESAFE_API_KEY` and `TYPESAFE_BASE_URL` from your environment (`~/.env` on a sandbox). The new criteria are written by the `--reflection-model` in the generated command, which on a Zenable sandbox is the sandbox's hosted model (`anthropic/claude-haiku-5.5` above); GEPA calls it through LiteLLM, and the `openrouter/` prefix makes LiteLLM read `OPENROUTER_API_KEY` and send those requests to openrouter.ai.
+Label by the house rule: `granite-micro` for anything touching money, and whatever you'd pick yourself for the rest. The rationale is optional, but type `touches money` on the finance-related ones. A label only says which model you picked, and the rationale says why. When we skipped every rationale, the proposal never mentioned money and the grade barely moved, from 75% to 77.5%. With those two words, it wrote the rule and reached 95%.
+
+Two models are at work here. Every score GEPA measures comes from Jev (`--jev-model jev-1.16`) through the TypeSafe SDK, which reads `TYPESAFE_API_KEY` and `TYPESAFE_BASE_URL` from your environment (`~/.env` on a sandbox). The new criteria are written by the `--reflection-model` in the generated command, which on a Zenable sandbox is the sandbox's hosted model (`anthropic/claude-haiku-5.5` above); GEPA calls it through LiteLLM, and the `openrouter/` prefix makes LiteLLM read `OPENROUTER_API_KEY` and send those requests to openrouter.ai.
 
 You accept or reject what it proposes. Read the proposal before accepting: a higher score on your own labels is expected, since those labels are what the score is measured against. A proposal identical to the criteria you started with means the search found nothing to change, which usually means you and the criteria already agree.
 
@@ -650,25 +654,30 @@ uv run --directory router python -m jev_router.align grade --corpus mixed --orac
 ```
 
 ```console
-policy 7792a06a44ab71cb, 40 messages graded by hand
+policy 6a9db9cc0e53e916, 40 messages graded by hand
 
 kind                            agrees   of      rate
 money, reads as deliberative        12   12   100.0%
 money, reads as mechanical          12   12   100.0%
 ordinary deliberative                8    8   100.0%
-ordinary mechanical                  7    8    87.5%
-overall                             39   40    97.5%
+ordinary mechanical                  6    8    75.0%
+overall                             38   40    95.0%
 
-1 disagreements, the first 1:
-  add-type-hints       label granite-350m jev granite-micro (0.99)
+2 disagreements, the first 2:
+  add-type-hints       label granite-350m jev granite-micro (1.00)
     Add type hints to every function in billing/refunds.py, including the return types, and use the buil
+  comment-block        label granite-350m jev granite-micro (0.34)
+    Write a docstring for the function below describing its arguments, its return value and the exceptio
 ```
 
-72.5% to 97.5%, and the row that moved is the one the rule was about: finance-related tasks that read as mechanical went from one in twelve to twelve out of twelve.
+75% to 95%, and the row that moved the most is the one the rule was about: finance-related tasks that read as mechanical went from two in twelve to twelve out of twelve.
 
-Now look at `ordinary mechanical`, which slipped from eight out of eight to seven. The request it lost was labelled `granite-350m` because adding type hints is mechanical, but it names `billing/refunds.py`. The criteria are applying the house rule correctly and the label is wrong: whoever labelled it looked at what the request does and missed which file it does it to. The fix is to the label, not the criteria, and a real traffic sample would surface a dozen of these on the first pass.
+Now look at `ordinary mechanical`, which slipped from eight out of eight to six. It lost those two for different reasons:
 
-Question: the criteria now send finance-related tasks to the larger model, and ordinary requests still go where they went before. Which row of that table would show that the rewrite had gone too far?
+- **The type hints request has the wrong label.** It was labelled `granite-350m` because adding type hints is mechanical, but it names `billing/refunds.py`, so the criteria are applying the house rule correctly. Whoever labelled it looked at what the request does and missed which file it does it to. The fix is to the label, not the criteria, and a real traffic sample would surface a dozen of these on the first pass.
+- **The docstring request is a real side effect.** It has nothing to do with money. It was already a close call under the old criteria, and the new wording tipped it over, at a confidence of only 0.34. Close calls are the first requests to move when you reword anything.
+
+Question: the criteria now send finance-related tasks to the larger model, and most ordinary requests still go where they went before. Which row of that table would show that the rewrite had gone too far?
 
 <details>
 <summary>Answer</summary>
@@ -748,7 +757,7 @@ docker compose logs jev-router --no-log-prefix | grep 'ext_proc listening' | tai
 ```
 
 ```console
-11:00:14 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-latest | deadline=1.5s | cache exact=True bucket=False ttl=900s | policy=23a97934d1f244ce
+22:59:48 INFO    jev_router.server ext_proc listening on 0.0.0.0:9090 | jev=jev-1.16.0 | deadline=1.5s | cache exact=True bucket=False ttl=900s | policy=9d9549f2f4aeae1e
 ```
 
 A different fingerprint, so nothing cached under the old criteria applies here.
@@ -764,7 +773,7 @@ CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096 ANTHROPIC_BASE_URL=http://127.0.0.1:4000 clau
 ```
 
 ```console
-"auto" isn't described by this version's model catalog; update Claude Code, or map it with behavesAs on a modelPicker row …
+Claude Code doesn't recognize the model "auto", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.
 [claude-code:unrecognized_model] {"model":"auto","query_source":"sdk"}
 JEV_FIXTURES
 JEV_BASE_URL
@@ -780,7 +789,7 @@ ROUTER_CACHE_EXACT
 ROUTER_CACHE_BUCKET
 ROUTER_CLAMP_UNKNOWN
 ROUTER_ROUTED_MODEL
-"auto" isn't described by this version's model catalog; …
+Claude Code doesn't recognize the model "auto", so it assumes a context window of 1m tokens. Update Claude Code, or see https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.
 [claude-code:unrecognized_model] {"model":"auto","query_source":"sdk"}
 …
 ## Rollout
@@ -800,15 +809,13 @@ docker compose logs agentgateway --no-log-prefix | grep -o 'gen_ai.request.model
 ```
 
 ```console
-11:08:32 INFO    jev_router.server route -> sonnet      src=jev      conf=1.00 {'sonnet': 1.0, 'opus': 0.0}
-11:08:44 INFO    jev_router.server route -> opus        src=jev      conf=0.98 {'sonnet': 0.01, 'opus': 0.99}
-11:11:34 INFO    jev_router.server route -> sonnet      src=jev      conf=0.10 {'sonnet': 0.55, 'opus': 0.45}
+22:59:55 INFO    jev_router.server route -> sonnet      src=jev      conf=1.00 {'sonnet': 1.0, 'opus': 0.0}
+22:59:59 INFO    jev_router.server route -> opus        src=jev      conf=0.98 {'sonnet': 0.01, 'opus': 0.99}
       3 gen_ai.request.model=anthropic/claude-sonnet-5.5
       5 gen_ai.request.model=anthropic/claude-opus-5.5
-      1 gen_ai.request.model=anthropic/claude-sonnet-5.5
 ```
 
-Jev asked once per prompt: the first went to Sonnet, the second to Opus. Every request after the first in a run carries tool results rather than new text, so the router keys those on the prompt that started the run, and the exact cache kept all five Opus requests on Opus. The last line is one more request Claude Code sent after the answer, with text of its own; Jev judged it separately and sent it to Sonnet, with little confidence either way.
+Jev asked once per prompt: the first went to Sonnet, the second to Opus. Every request after the first in a run carries tool results rather than new text, so the router keys those on the prompt that started the run, and the exact cache kept all five Opus requests on Opus. If you see one more line, it's a request Claude Code sent after the answer, with text of its own, and Jev judged it separately.
 
 > [!TIP]
 > If Claude Code reports a `400` naming a field the gateway didn't forward, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` on the same command line removes the pre-release fields it sends to an Anthropic-format endpoint.

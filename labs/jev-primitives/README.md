@@ -52,7 +52,7 @@ uv run python -m jevlab ask
 ```console
 {
   "changes_an_amount": {
-    "noul": 0.95,
+    "noul": 0.97,
     "type": "noul"
   },
   "is_python": {
@@ -104,14 +104,14 @@ uv run python -m jevlab rank
 ```console
 anchor: patch
 rank  requirement                   governs  breaks
-   1* retries-carry-idempotency        0.96    0.94
-   2* money-as-minor-units             0.95    0.70
-   3* structured-logs                  0.94    0.55
-   4  jsonb-not-json                   0.13    0.04
-   5  no-literal-credentials           0.09    0.04
-   6  docs-links-carry-utm             0.03    0.04
+   1* money-as-minor-units             0.99    0.93
+   2* retries-carry-idempotency        0.99    0.95
+   3* structured-logs                  0.98    0.78
+   4  jsonb-not-json                   0.10    0.02
+   5  no-literal-credentials           0.07    0.01
+   6  docs-links-carry-utm             0.01    0.01
 
-top 3 by rank: retries-carry-idempotency, money-as-minor-units, structured-logs
+top 3 by rank: money-as-minor-units, retries-carry-idempotency, structured-logs
 a 0.50 floor on `governs` would have kept 3 of 6
 ```
 
@@ -144,18 +144,18 @@ uv run python -m jevlab rank --anchor file
 ```console
 anchor: file
 rank  requirement                   governs  breaks
-   1* money-as-minor-units             0.94    0.65
-   2* structured-logs                  0.92    0.56
-   3* retries-carry-idempotency        0.90    0.94
-   4  no-literal-credentials           0.28    0.04
-   5  jsonb-not-json                   0.15    0.04
-   6  docs-links-carry-utm             0.04    0.04
+   1* money-as-minor-units             0.99    0.93
+   2* structured-logs                  0.99    0.84
+   3* retries-carry-idempotency        0.98    0.96
+   4  no-literal-credentials           0.26    0.01
+   5  jsonb-not-json                   0.08    0.02
+   6  docs-links-carry-utm             0.02    0.01
 
 top 3 by rank: money-as-minor-units, structured-logs, retries-carry-idempotency
 a 0.50 floor on `governs` would have kept 3 of 6
 ```
 
-The top three reorder, and `no-literal-credentials` climbs several places, because the whole file imports a payment gateway and a store while the changed lines touch neither.
+The top three reorder, and `no-literal-credentials` goes from 0.07 to 0.26 and passes `jsonb-not-json`, because the whole file imports a payment gateway and a store while the changed lines touch neither.
 
 Asking about the file and asking about the change are different questions, and the one you wrote is the one you get an answer to. A reviewer that wants to comment on a diff has to ask about the diff.
 
@@ -166,32 +166,30 @@ uv run python -m jevlab rank --repeat 3
 ```
 
 ```console
-pass 1: retries-carry-idempotency > money-as-minor-units > structured-logs
+pass 1: money-as-minor-units > retries-carry-idempotency > structured-logs
 pass 2: money-as-minor-units > retries-carry-idempotency > structured-logs
-pass 3: retries-carry-idempotency > money-as-minor-units > structured-logs
+pass 3: money-as-minor-units > retries-carry-idempotency > structured-logs
 
 top 3 set identical on all 3 passes:   True
-top 3 order identical on all 3 passes: False
+top 3 order identical on all 3 passes: True
 
 requirement                    governs range   spread
-retries-carry-idempotency        0.95-0.96       0.01
-money-as-minor-units             0.95-0.95       0.00
-structured-logs                  0.91-0.94       0.03
-jsonb-not-json                   0.11-0.13       0.02
-no-literal-credentials           0.09-0.11       0.02
-docs-links-carry-utm             0.03-0.03       0.00
+money-as-minor-units             0.99-0.99       0.00
+retries-carry-idempotency        0.99-0.99       0.00
+structured-logs                  0.98-0.99       0.01
+jsonb-not-json                   0.07-0.10       0.03
+no-literal-credentials           0.06-0.09       0.03
+docs-links-carry-utm             0.01-0.01       0.00
 ```
 
-Three identical requests, and the top two swapped places on one of them.
+Three identical requests, and the same order each time. Don't lean on it: the two requirements at the top both score 0.99, and in 30 more passes we ran, they swapped places once. What held on every pass is which three survived.
 
-Yours may hold all three passes in the same order, because the two requirements at the top are a hundredth of a point apart and which one wins is a coin toss. What held every time is which three survived.
-
-Question: your reviewer bot picks the top three requirements and comments on them. Which of the two lines in that output would you build the bot on, and what would you have to change about the question to make the other one steady too?
+Question: your reviewer bot picks the top three requirements and comments on them. Which of the two `identical` lines in that output would you build the bot on, and what would you have to change about the question before you could rely on the other one?
 
 <details>
 <summary>Answer</summary>
 
-Build on the set. It held across all three passes here, and it's the thing your bot actually consumes, because it comments on three requirements without caring which of them it read first.
+Build on the set. It held on every pass, including the one where the top two swapped, and it's the thing your bot actually consumes, because it comments on three requirements without caring which of them it read first.
 
 The order is steady everywhere the options aren't tied, and no amount of averaging or hysteresis turns a genuine tie into a stable ranking. It turns a tie into a consistent answer, which is a different thing.
 
@@ -232,11 +230,11 @@ uv run python -m jevlab engines
 requirement: money-as-minor-units   shape: one Choice per engine
 
 engine         choice   full  partial   none  include  guidance
-semgrep       partial   0.01     0.99   0.00      yes       yes
-eslint        partial   0.04     0.95   0.01      yes       yes
-checkov          none   0.00     0.04   0.96       no        no
-sqlfluff      partial   0.01     0.65   0.34      yes       yes
-gitleaks         none   0.00     0.02   0.98       no        no
+semgrep       partial   0.01     0.97   0.02      yes       yes
+eslint        partial   0.01     0.95   0.04      yes       yes
+checkov          none   0.00     0.01   0.99       no        no
+sqlfluff      partial   0.01     0.93   0.06      yes       yes
+gitleaks         none   0.00     0.01   0.99       no        no
 
 include when p(full) + p(partial) >= 0.30; guidance when p(partial) > p(full)
 ```
@@ -255,11 +253,11 @@ uv run python -m jevlab engines --shape noul
 requirement: money-as-minor-units   shape: one Noul per engine
 
 engine       p(can check)
-semgrep              0.70
-eslint               0.74
-checkov              0.05
-sqlfluff             0.19
-gitleaks             0.03
+semgrep              0.48
+eslint               0.45
+checkov              0.01
+sqlfluff             0.29
+gitleaks             0.01
 
 a 0.30 floor keeps 2 of 5 engines
 one number per engine, so nothing here says which of them need help
@@ -267,7 +265,7 @@ one number per engine, so nothing here says which of them need help
 
 Two things changed. The full and partial axis has gone, so there's nothing left to decide which of the surviving engines needs a warning attached to it.
 
-And `sqlfluff` dropped out entirely, because "can this engine check the rule" is a harder question than "how much of it can this engine check", and a partial answer has nowhere to go.
+And `sqlfluff` is on the edge. It came in at 0.29 here, just under the floor, and a dozen more runs put it anywhere from 0.26 to 0.43, so whether it stays is luck. "Can this engine check the rule" is a harder question than "how much of it can this engine check", and a partial answer has nowhere to go.
 
 Question: both shapes were asked about the same five engines with the same state. Why are the Noul numbers and the Choice numbers not comparable, and which of the two would you trust a 0.30 threshold on?
 
@@ -354,11 +352,11 @@ uv run python -m jevlab grade
 reading: quality
 
 dimension      position  score 0-10   distribution
-testability        0.21        0.60   0:0.80 1:0.20 2:0.00 3:0.00 4:0.00
-specificity        0.61        1.83   0:0.39 1:0.61 2:0.00 3:0.00 4:0.00
-scope              0.45        1.32   0:0.63 1:0.31 2:0.03 3:0.03 4:0.00
+testability        0.93        2.75   0:0.11 1:0.85 2:0.04 3:0.00 4:0.00
+specificity        0.70        2.09   0:0.31 1:0.68 2:0.01 3:0.00 4:0.00
+scope              0.50        1.47   0:0.54 1:0.43 2:0.02 3:0.01 4:0.00
 
-mean of the three 0-10 scores: 1.25
+mean of the three 0-10 scores: 2.10
 `position` is where the answer sits on the level number line, 0 to 4
 `score 0-10` re-weights the same distribution over the anchors
 ```
@@ -380,11 +378,11 @@ uv run python -m jevlab grade --reading risk
 reading: risk
 
 dimension      position  score 0-10   distribution
-testability        0.67        1.86   0:0.45 1:0.46 2:0.08 3:0.01 4:0.00
-specificity        0.87        2.49   0:0.25 1:0.67 2:0.06 3:0.01 4:0.01
-scope              0.90        2.50   0:0.34 1:0.51 2:0.09 3:0.04 4:0.02
+testability        1.46        3.83   0:0.22 1:0.39 2:0.22 3:0.07 4:0.10
+specificity        1.09        2.97   0:0.30 1:0.44 2:0.17 3:0.05 4:0.04
+scope              2.66        6.78   0:0.11 1:0.16 2:0.16 3:0.10 4:0.47
 
-mean of the three 0-10 scores: 2.28
+mean of the three 0-10 scores: 4.53
 `position` is where the answer sits on the level number line, 0 to 4
 `score 0-10` re-weights the same distribution over the anchors
 ```

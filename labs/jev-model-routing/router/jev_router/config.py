@@ -8,9 +8,24 @@ file, and every value comes from compose.
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field
+
+JEV_MODEL = "jev-1.16.0"
+"""TypeSafe's id for the pinned release. Every recorded answer is filed under
+it, so a bump here means recording the lab again."""
+
+
+def name_at(base_url: str, jev_model: str) -> str:
+    """What `base_url` calls `jev_model`.
+
+    OpenRouter lists a Jev release without the patch number TypeSafe's ids carry.
+    """
+    if jev_model == JEV_MODEL and urlsplit(base_url).hostname == "openrouter.ai":
+        return JEV_MODEL.rpartition(".")[0]
+    return jev_model
 
 
 def _flag(name: str, default: bool) -> bool:
@@ -28,7 +43,7 @@ class RouterSettings(BaseModel):
     listen: str = "0.0.0.0:9090"
     jev_api_key: str
     jev_base_url: str = "https://api.us.typesafe.ai"
-    jev_model: str = "jev-latest"
+    jev_model: str = JEV_MODEL
 
     fixtures: bool = False
     """Answer from `jev_router/fixtures/decisions.json` instead of calling Jev.
@@ -81,7 +96,7 @@ class RouterSettings(BaseModel):
             jev_base_url=base_url_override
             or os.environ.get("TYPESAFE_BASE_URL")
             or "https://api.us.typesafe.ai",
-            jev_model=os.environ.get("JEV_MODEL", "jev-latest"),
+            jev_model=os.environ.get("JEV_MODEL", JEV_MODEL),
             jev_deadline_seconds=float(os.environ.get("JEV_DEADLINE_SECONDS", "1.5")),
             state_max_chars=int(os.environ.get("ROUTER_STATE_MAX_CHARS", "6000")),
             cache_ttl_seconds=float(os.environ.get("ROUTER_CACHE_TTL_SECONDS", "900")),

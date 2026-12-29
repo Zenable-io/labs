@@ -24,9 +24,7 @@ extensions:
   extensionmanager: {enabled: false, type: platform, name: extensionmanager}
   scheduler: {enabled: false, type: platform, name: scheduler}
   summon: {enabled: false, type: platform, name: summon}
-  skills: {enabled: false, type: platform, name: skills}
   tom: {enabled: false, type: platform, name: tom}
   chatrecall: {enabled: false, type: platform, name: chatrecall}
   summarize: {enabled: false, type: platform, name: summarize}
   code_execution: {enabled: false, type: platform, name: code_execution}
-  orchestrator: {enabled: false, type: platform, name: orchestrator}

@@ -36,7 +36,7 @@ goose --version
 ```
 
 ```console
-1.53.0
+1.61.1
 ```
 
 Now clone the lab repository:
@@ -90,7 +90,7 @@ cd ~/zenable-labs/labs/acp-goose && uv run --no-project python acp_handshake.py
 ```
 
 ```console
-agent                goose 1.53.0
+agent                goose 1.61.1
 protocolVersion      1
 loadSession          True
 prompt content       embeddedContext, image
@@ -179,7 +179,7 @@ cd ~/zenable-labs/labs/acp-goose && rm -f /tmp/acp-demanding-agent.txt && uv run
 ```console
 [client] wrote /tmp/acp-demanding-agent.txt
 fs/write_text_file   ALLOWED
-[client] ran id -> uid=0(root) gid=0(root) groups=0(root)
+[client] ran id -> uid=1004(as2-streaming-user) gid=1006(as2-streaming-user) groups=1006(as2-streaming-user),969(docker) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023
 terminal/create      ALLOWED
 --- did the file appear? ---
 the agent reached the filesystem
@@ -188,7 +188,7 @@ the agent reached the filesystem
 An agent with no model and no credential wrote to the filesystem and ran a command. It didn't exploit anything; it asked, and the client said yes, because we said it could during `initialize`.
 
 > [!TIP]
-> **Pro tip: read the `id` output, then the ALLOWED** We captured this run inside the lab VM, which is why it reports root; on your laptop it reports you, with your SSH keys, cloud credentials, and git push rights. The client executes on the agent's behalf, so the client's privilege becomes the agent's privilege. Nothing sandboxes this picture unless you add one.
+> **Pro tip: read the `id` output, then the ALLOWED** In your sandbox it reports the sandbox's user, whose `docker` group is as good as root. On your laptop it reports you, with your SSH keys, cloud credentials, and git push rights. The client executes on the agent's behalf, so the client's privilege becomes the agent's privilege. Nothing sandboxes this picture unless you add one.
 
 Question: which process actually wrote that file and ran `id`, the agent or the client?
 

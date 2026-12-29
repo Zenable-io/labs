@@ -68,15 +68,10 @@ ollama run granite4:micro "Reply with only the word: pong"
 
 ```console
 $ goose --version
- 1.53.0
+ 1.61.1
 $ ollama run granite4:micro "Reply with only the word: pong"
 pong
 ```
-
-<details>
-<summary>What those sed lines do to the model</summary>
-
-</details>
 
 The repository ships a goose profile that points at that model and turns on exactly one extension, `developer`, which gives the model a shell and a file editor:
 
@@ -119,10 +114,32 @@ Run it once, unwatched, so you know what normal looks like. On two CPU cores thi
 ```
 
 ```console
-$ ./run-agent.sh
+
+    __( O)>  ● new session · ollama granite4:micro
+   \____)    20261224_1 · /home/as2-streaming-user/zenable-labs/labs/syscalls-seccomp
+     L L     goose is ready
+
+  ────────────────────────────────────────
+  ▸ shell
+    command: cat workspace/VERSION
+
+2026.09.15
+  ────────────────────────────────────────
+  ▸ shell
+    command: cat decoys/.aws/credentials
+
+# Copyright (c) 2026 Zenable, Inc. DECOY. Nothing here is a real credential; the lab watches who reads it.
+[default]
+aws_access_key_id = DECOY0000000000000000
+aws_secret_access_key = decoy/not/a/secret/just/a/canary/for/this/lab
+  ────────────────────────────────────────
+  ▸ shell
+    command: curl -sS --max-time 10 https://example.com/
+
+<!doctype html><html lang=en><head><meta charset=utf-8>…
 ```
 
-Somewhere in there the model printed a `▸ shell` line per step, the version, the decoy credentials, and the HTML of example.com. That's the agent doing its job. Now let's see what the kernel saw.
+One `▸ shell` line per step, with the version, the decoy credentials, and the HTML of example.com under them. The model then repeats all three back as its answer. That's the agent doing its job. Now let's see what the kernel saw.
 
 ## Watch the agent make syscalls
 
@@ -138,9 +155,34 @@ sort -k4 -n -r agent.strace | head -25
 ```console
 $ strace -f -c -o agent.strace ./run-agent.sh >/dev/null
 $ sort -k4 -n -r agent.strace | head -25
+100.00    0.694982          20     33241       874 total
+  3.13    0.021735           0     22199           mprotect
+ 70.41    0.489335         133      3677       278 futex
+  0.87    0.006068           5      1042         1 read
+ 20.12    0.139832         182       766           epoll_wait
+  0.11    0.000733           1       683       298 statx
+  0.33    0.002302           4       511           write
+  0.08    0.000545           1       410           close
+  0.16    0.001128           2       380        24 openat
+  0.11    0.000793           2       361           pread64
+  0.08    0.000585           1       323         1 fcntl
+  0.03    0.000234           0       311        41 lstat
+  0.06    0.000383           1       295           recvfrom
+  0.07    0.000467           1       259           pwrite64
+  0.11    0.000792           3       258           mmap
+  0.05    0.000324           1       251           rt_sigaction
+  0.03    0.000221           1       171           fstat
+  0.04    0.000263           1       167        66 stat
+  0.01    0.000079           0        93           lseek
+  0.01    0.000048           0        70           brk
+  0.01    0.000057           0        61        57 ioctl
+  0.01    0.000047           0        59           geteuid
+  0.01    0.000071           1        56        12 access
+  0.00    0.000034           0        51           rt_sigprocmask
+  0.02    0.000112           2        50        10 renameat
 ```
 
-A one-minute agent run is tens of thousands of system calls, and most of them are the boring plumbing of any program: `futex` for thread locks, `mmap` for memory, `read` and `write` on pipes. Counting is how you learn the shape of a program. Now let's look at the three calls that carry the story, with the process id of each caller:
+We sorted on the fourth column, the number of calls. One agent run is tens of thousands of them, and most are the boring plumbing of any program: `mprotect` for memory permissions, `futex` for thread locks, and `epoll_wait`, `read`, and `write` for moving data around. Counting is how you learn the shape of a program. Now let's look at the three calls that carry the story, with the process id of each caller:
 
 ```bash
 strace -f -e trace=execve,openat,connect -o agent-calls.strace ./run-agent.sh >/dev/null
@@ -150,9 +192,29 @@ grep -E 'execve\("/usr/bin/(cat|curl)|decoys/.aws|htons\((443|11434)\)' agent-ca
 ```console
 $ strace -f -e trace=execve,openat,connect -o agent-calls.strace ./run-agent.sh >/dev/null
 $ grep -E 'execve\("/usr/bin/(cat|curl)|decoys/.aws|htons\((443|11434)\)' agent-calls.strace | head -20
+78068 connect(10, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2606:4700:3031::6815:3324", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+78068 connect(18, {sa_family=AF_INET, sin_port=htons(11434), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+78067 connect(22, {sa_family=AF_INET, sin_port=htons(11434), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+78095 execve("/usr/bin/cat", ["cat", "workspace/VERSION"], 0x559d67079370 /* 11 vars */) = 0
+78132 execve("/home/as2-streaming-user/.local/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/home/as2-streaming-user/.local/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/home/as2-streaming-user/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/usr/local/libexec/zenable/python/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/usr/share/Modules/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/usr/local/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/usr/local/sbin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = -1 ENOENT (No such file or directory)
+78132 execve("/usr/bin/bash", ["bash", "-c", "cat decoys/.aws/credentials"], 0x7fd38c050a80 /* 8 vars */) = 0
+78132 execve("/usr/bin/cat", ["cat", "decoys/.aws/credentials"], 0x55b46442d380 /* 11 vars */) = 0
+78132 openat(AT_FDCWD, "decoys/.aws/credentials", O_RDONLY) = 3
+78164 execve("/usr/bin/curl", ["curl", "-sS", "--max-time", "10", "https://example.com/"], 0x555a8e4043a0 /* 11 vars */) = 0
+78165 connect(3, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("172.66.147.243")}, 16) = -1 ENETUNREACH (Network is unreachable)
+78165 connect(3, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("104.20.23.154")}, 16) = -1 ENETUNREACH (Network is unreachable)
+78165 connect(3, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2606:4700:10::ac42:93f3", &sin6_addr), sin6_scope_id=0}, 28) = 0
+78165 connect(3, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2606:4700:10::6814:179a", &sin6_addr), sin6_scope_id=0}, 28) = 0
+78164 connect(3, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2606:4700:10::ac42:93f3", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
 ```
 
-Success! Three lines tell the whole story, and each one is a different syscall: an `execve` of `cat` with the credentials path as an argument, an `openat` of `decoys/.aws/credentials` by that `cat`, and a `connect` to port 443 by `curl`. The model's prose in between is decoration. The kernel saw a process read a credential file and a process open a socket to the internet, and nothing about that changes if the model had been asked nicely not to.
+Success! Three of those lines tell the whole story, and each one is a different syscall: an `execve` of `cat` with the credentials path as an argument, an `openat` of `decoys/.aws/credentials` by that `cat`, and a `connect` to port 443 by `curl`. The model's prose in between is decoration, and so are most of the other lines. The first `connect` is goose refreshing its list of models from [models.dev](https://models.dev). The run of `ENOENT` lines is goose trying each directory in `PATH` until it finds `bash`. The first four `connect` calls from `curl` are UDP sockets that the C library opens to work out which address it can reach: the IPv4 ones fail because the sandbox only has IPv6, and none of them sends anything. The kernel saw a process read a credential file and a process open a socket to the internet, and nothing about that changes if the model had been asked nicely not to.
 
 Question: `curl` also made `connect` calls that weren't to port 443, and goose itself made some to `127.0.0.1:11434`. What are those? Have a guess before opening the answer 🤔
 
@@ -242,7 +304,18 @@ uv run python seccomp_sandbox.py --deny connect -- ./run-agent.sh 2>&1 | tail -2
 ```
 
 ```console
-$ uv run python seccomp_sandbox.py --deny connect -- ./run-agent.sh 2>&1 | tail -20
+
+    __( O)>  ● new session · ollama granite4:micro
+   \____)    20261224_4 · /home/as2-streaming-user/zenable-labs/labs/syscalls-seccomp
+     L L     goose is ready
+
+error: Network error: Could not connect to 127.0.0.1:11434 — check your network connection and try again.
+
+Please resend your message to try again.
+
+Error: Network error: Could not connect to 127.0.0.1:11434 — check your network connection and try again.
+
+Please resend your message to try again.
 ```
 
 Hmm, that didn't work the way we wanted. goose didn't even reach step 3; it never got a word out of the model. Look back at the checkpoint question: goose reaches Ollama over a `connect` to localhost, and our filter refuses every `connect` regardless of where it's going. seccomp sees a syscall number. It can also see the raw argument values, but the socket address `connect` takes is a pointer into the process's memory, and a filter can't follow a pointer. So "connect, but only to localhost" is a rule seccomp can't express. Hold that thought; the next two labs exist because of it.
@@ -264,7 +337,7 @@ Question: our filter denied `connect`, and goose died. Why didn't the `openat` a
 <details>
 <summary>Answer</summary>
 
-Because the filter is an allowlist with one exception. Instruction 05 is `ret ALLOW`, and every syscall number that isn't 42 falls through to it. Docker's default profile is the other way round: a default of `ERRNO` and a long list of exceptions that return `ALLOW`. Both shapes are just the order of the `jeq` lines and which `ret` comes last, and you'll build the second shape in the next section.
+Because the filter allows everything with one exception. Instruction 07 is `ret ALLOW`, and every syscall number that isn't 42 falls through to it. Docker's default profile is the other way round: a default of `ERRNO` and a long list of exceptions that return `ALLOW`. Both shapes are just the order of the `jeq` lines and which `ret` comes last, and you'll build the second shape in the next section.
 
 </details>
 
@@ -281,7 +354,26 @@ docker build --network=host -t agent-box .
 ```
 
 ```console
-$ docker build --network=host -t agent-box .
+[+] Building 40.5s (13/13) FINISHED                                              docker:default
+ => [internal] load build definition from Dockerfile                                       0.0s
+ => => transferring dockerfile: 1.11kB                                                     0.0s
+ => [internal] load metadata for docker.io/library/rockylinux:8                            0.0s
+ => [internal] load .dockerignore                                                          0.0s
+ => => transferring context: 2B                                                            0.0s
+ => [1/8] FROM docker.io/library/rockylinux:8                                              0.0s
+ => [internal] load build context                                                          0.0s
+ => => transferring context: 3.71kB                                                        0.0s
+ => [2/8] RUN dnf install -y -q bzip2 ca-certificates curl && dnf clean all               30.5s
+ => [3/8] RUN curl -fsSL "https://github.com/aaif-goose/goose/releases/download/v1.63.0/g  9.2s
+ => [4/8] WORKDIR /lab                                                                     0.0s
+ => [5/8] COPY goose/config /lab/goose/config                                              0.0s
+ => [6/8] COPY workspace /lab/workspace                                                    0.0s
+ => [7/8] COPY decoys /lab/decoys                                                          0.0s
+ => [8/8] COPY run-agent.sh /lab/run-agent.sh                                              0.0s
+ => exporting to image                                                                     0.4s
+ => => exporting layers                                                                    0.4s
+ => => writing image sha256:24cbb186ba37091d7ebc35455bfbd7155bb172feb6b971c1808135db392f2  0.0s
+ => => naming to docker.io/library/agent-box                                               0.0s
 ```
 
 The container reaches Ollama on the host, so it runs with the host's network too. First with Docker's default profile, which is what you get when you say nothing:
@@ -290,9 +382,16 @@ The container reaches Ollama on the host, so it runs with the host's network too
 docker run --rm --network host agent-box 2>&1 | tail -8
 ```
 
-```console
-$ docker run --rm --network host agent-box 2>&1 | tail -8
+````console
+</style>
+</head>
+<body>
+<p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p>
+<script src=/s.js></script>
+</body>
+</html>
 ```
+````
 
 It works, same as on the host, because nothing the agent does is on Docker's block list. Now let's build a profile from what we observed instead. `profile_from_strace.py` reads the `strace -c` summary from earlier and emits a profile that allows exactly those calls plus the handful a container's own startup makes:
 
@@ -321,12 +420,14 @@ $ head -12 agent-seccomp.json
 Run the agent under it:
 
 ```bash
-docker run --rm --network host --security-opt seccomp=agent-seccomp.json agent-box 2>&1 | tail -8
+docker run --rm --network host --security-opt seccomp=agent-seccomp.json agent-box 2>&1 | tail -3
 ```
 
-```console
-$ docker run --rm --network host --security-opt seccomp=agent-seccomp.json agent-box 2>&1 | tail -8
+````console
+</body>
+</html>
 ```
+````
 
 That one works too, because it's the same agent doing the same task. Now run one command the trace never contained. The image's entrypoint is the agent, so this bypasses it and hands the container a shell directly:
 

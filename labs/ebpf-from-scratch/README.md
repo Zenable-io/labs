@@ -56,21 +56,19 @@ bpftool version | head -1
 bpftrace --version
 ```
 
-This capture uses an arm64 Linux validation host with the same EL8 toolchain. The sandbox boots the pinned x86_64 ELRepo kernel; kernel versions, LSM lists and file sizes differ between hosts.
-
 ```console
 $ uname -r
-7.0.12-linuxkit
+7.2.6-1.el8.elrepo.x86_64
 $ cat /sys/kernel/security/lsm; echo
-capability,bpf,landlock
+lockdown,capability,landlock,yama,selinux,bpf,ima,evm
 $ ls -la /sys/kernel/btf/vmlinux
--r--r--r-- 1 root root 6710304 Sep 26 18:31 /sys/kernel/btf/vmlinux
+-r--r--r--. 1 root root 5418291 Dec 24 23:37 /sys/kernel/btf/vmlinux
 $ clang --version | head -1
-clang version 21.1.8 (RESF 21.1.8-1.module+el8.10.0+40180+8e26bdb3)
+clang version 22.1.8 (RESF 22.1.8-2.module+el8.10.0+40421+351ab829)
 $ bpftool version | head -1
-bpftool v7.7.0
+bpftool v7.8.1
 $ bpftrace --version
-bpftrace v0.27.0
+bpftrace v0.27.1
 ```
 
 The agent is goose, driven by a local `granite4:micro` model, running a fixed three-step task that reads a decoy credential file and fetches a URL. Your sandbox comes with both.
@@ -84,7 +82,7 @@ ollama run granite4:micro "Reply with only the word: pong"
 
 ```console
 $ goose --version
- 1.53.0
+ 1.61.1
 $ ollama run granite4:micro "Reply with only the word: pong"
 pong
 ```
@@ -93,25 +91,22 @@ pong
 
 _~7 min · Hands-on_
 
-Before writing a program, let's use one somebody already wrote. [bpftrace](https://github.com/bpftrace/bpftrace) compiles a one-line script into an eBPF program, loads it, and prints what comes back. This one prints every `openat` made by a process named `cat`, with the path:
+Before writing a program, let's use one somebody already wrote. [bpftrace](https://github.com/bpftrace/bpftrace) compiles a one-line script into an eBPF program, loads it, and prints what comes back. This one prints every `openat` made by a process named `cat`, with the path. `-c` starts `cat` once the program is attached, and stops when `cat` exits:
 
 ```bash
-sudo timeout 5 bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "cat"/ { printf("%s %d %s\n", comm, pid, str(args->filename)); }' &
-sleep 1
-cat workspace/VERSION >/dev/null
-wait
+sudo bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "cat"/ { printf("%s %d %s\n", comm, pid, str(args->filename)); }' \
+  -c '/usr/bin/cat workspace/VERSION'
 ```
 
 ```console
-$ sudo timeout 5 bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "cat"/ { printf("%s %d %s\n", comm, pid, str(args->filename)); }' &
-$ sleep 1
-Attaching 1 probe...
-$ cat workspace/VERSION >/dev/null
-cat 9353 /etc/ld.so.cache
-cat 9353 /lib64/libc.so.6
-cat 9353 /usr/lib/locale/locale-archive
-cat 9353 workspace/VERSION
-$ wait
+$ sudo bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "cat"/ { printf("%s %d %s\n", comm, pid, str(args->filename)); }' \
+>   -c '/usr/bin/cat workspace/VERSION'
+Attached 1 probe
+2026.09.15
+cat 307424 /etc/ld.so.cache
+cat 307424 /lib64/libc.so.6
+cat 307424 /usr/lib/locale/locale-archive
+cat 307424 workspace/VERSION
 ```
 
 There's the fact seccomp couldn't see: the filename, read straight out of the calling process's memory by `str(args->filename)`. Now the whole agent, with three hooks at once. `execve` for programs started, `openat` for files, and `connect` with the address decoded:
@@ -125,14 +120,23 @@ tracepoint:syscalls:sys_enter_connect /comm == "curl" && args->uservaddr->sa_fam
 sleep 2
 ./run-agent.sh >/dev/null
 sudo pkill -INT bpftrace; wait
-grep -E 'exec .*/(cat|curl)$|open |connect ' bpftrace.out | head -20
+grep -E '^(exec .*/(cat|curl)$|open |connect )' bpftrace.out | head -20
 ```
 
 ```console
-$ grep -E 'exec .*/(cat|curl)$|open |connect ' bpftrace.out | head -20
+$ grep -E '^(exec .*/(cat|curl)$|open |connect )' bpftrace.out | head -20
+exec    bash             /usr/bin/cat
+exec    bash             /usr/bin/cat
+open    cat              decoys/.aws/credentials
+exec    bash             /usr/bin/curl
+connect curl             127.0.0.1:53
+connect curl             172.66.147.243:443
+connect curl             104.20.23.154:443
 ```
 
 Success! The task's three steps show up as three syscalls, exec, open and connect, and each one names its object: `cat` opening `decoys/.aws/credentials`, and `curl` connecting to an address on port 443 (after the resolver on port 53). bpftrace saw every process on the machine, not just ours, which is why the `execve` line is filtered to `cat` and `curl` and the `connect` line to `curl`; without that filter the model's own traffic to `127.0.0.1:11434` fills the screen. Attributing events to one agent is the first thing our own program has to do better.
+
+The two port 443 lines are the C library trying IPv4 addresses. The sandbox only has IPv6, so the web request itself goes to an IPv6 address, which `sa_family == 2` leaves out. Our own program prints both.
 
 Question: the `connect` hook cast `args->uservaddr` to `struct sockaddr_in` and read the port with `bswap`. Why the byte swap?
 
@@ -209,7 +213,7 @@ int on_fork(struct trace_event_raw_sched_process_fork *ctx)
     ...
 ```
 
-Compile it. `make` first dumps the kernel's BTF into `vmlinux.h`, so the `trace_event_raw_*` structs above are this kernel's exact layout, then runs clang with `-target bpf`. The kernel uses tagged anonymous struct members, so we enable [the same C extension as its build](https://github.com/torvalds/linux/blob/v7.0/Makefile#L1097) with `-fms-extensions`. Clang may still report extension warnings from the generated header; those stay visible. The build below was captured in an arm64 Linux container; the sandbox uses `__TARGET_ARCH_x86`:
+Compile it. `make` first dumps the kernel's BTF into `vmlinux.h`, so the `trace_event_raw_*` structs above are this kernel's exact layout, then runs clang with `-target bpf`. The kernel uses tagged anonymous struct members, so we enable [the same C extension as its build](https://github.com/torvalds/linux/blob/v7.0/Makefile#L1097) with `-fms-extensions`. Clang may still report extension warnings from the generated header; those stay visible:
 
 ```bash
 make
@@ -220,64 +224,30 @@ ls -la bpf/
 $ make
 bpftool btf dump file /sys/kernel/btf/vmlinux format c > bpf/vmlinux.h
 skipping /sys/kernel/btf/vmlinux (will be loaded as base)
-clang -O2 -g -target bpf -D__TARGET_ARCH_arm64 -Wall -fms-extensions -Ibpf -c bpf/agentdeny.bpf.c -o bpf/agentdeny.bpf.o
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -fms-extensions -Ibpf -c bpf/agentdeny.bpf.c -o bpf/agentdeny.bpf.o
 In file included from bpf/agentdeny.bpf.c:7:
-bpf/vmlinux.h:36770:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 36770 |         struct aes_enckey;
-       |         ^~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:52490:3: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 52490 |                 struct ns_tree;
-       |                 ^~~~~~~~~~~~~~
-bpf/vmlinux.h:71170:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 71170 |         struct __filename_head;
-       |         ^~~~~~~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:72614:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 72614 |         struct __fs_path;
-       |         ^~~~~~~~~~~~~~~~
-bpf/vmlinux.h:104617:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 104617 |         struct renamedata;
-        |         ^~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:107933:2: warning: anonymous unions are a Microsoft extension [-Wmicrosoft-anon-tag]
- 107933 |         union pipe_index;
-        |         ^~~~~~~~~~~~~~~~
-bpf/vmlinux.h:119543:4: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 119543 |                         struct freelist_counters;
-        |                         ^~~~~~~~~~~~~~~~~~~~~~~~
-7 warnings generated.
-clang -O2 -g -target bpf -D__TARGET_ARCH_arm64 -Wall -fms-extensions -Ibpf -c bpf/agentwatch.bpf.c -o bpf/agentwatch.bpf.o
-In file included from bpf/agentwatch.bpf.c:1:
-bpf/vmlinux.h:36770:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 36770 |         struct aes_enckey;
-       |         ^~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:52490:3: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 52490 |                 struct ns_tree;
-       |                 ^~~~~~~~~~~~~~
-bpf/vmlinux.h:71170:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 71170 |         struct __filename_head;
-       |         ^~~~~~~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:72614:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 72614 |         struct __fs_path;
-       |         ^~~~~~~~~~~~~~~~
-bpf/vmlinux.h:104617:2: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 104617 |         struct renamedata;
-        |         ^~~~~~~~~~~~~~~~~
-bpf/vmlinux.h:107933:2: warning: anonymous unions are a Microsoft extension [-Wmicrosoft-anon-tag]
- 107933 |         union pipe_index;
-        |         ^~~~~~~~~~~~~~~~
-bpf/vmlinux.h:119543:4: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
- 119543 |                         struct freelist_counters;
-        |                         ^~~~~~~~~~~~~~~~~~~~~~~~
-7 warnings generated.
+bpf/vmlinux.h:27754:3: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
+ 27754 |                 struct slock_owned;
+       |                 ^~~~~~~~~~~~~~~~~~
+...
+8 warnings generated.
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -fms-extensions -Ibpf -c bpf/agentwatch.bpf.c -o bpf/agentwatch.bpf.o
+In file included from bpf/agentwatch.bpf.c:2:
+bpf/vmlinux.h:27754:3: warning: anonymous structs are a Microsoft extension [-Wmicrosoft-anon-tag]
+ 27754 |                 struct slock_owned;
+       |                 ^~~~~~~~~~~~~~~~~~
+...
+8 warnings generated.
 $ ls -la bpf/
-total 4872
-drwxr-xr-x 2 root root    4096 Sep 26 18:22 .
-drwxr-xr-x 9 root root    4096 Sep 26 18:22 ..
--rw-r--r-- 1 root root    1214 Sep 26 18:22 agentdeny.bpf.c
--rw-r--r-- 1 root root  715456 Sep 26 18:22 agentdeny.bpf.o
--rw-r--r-- 1 root root    4123 Sep 26 18:22 agentwatch.bpf.c
--rw-r--r-- 1 root root  762176 Sep 26 18:22 agentwatch.bpf.o
--rw-r--r-- 1 root root    1096 Sep 26 18:22 policy.h
--rw-r--r-- 1 root root 3480706 Sep 26 18:22 vmlinux.h
+total 4528
+drwxrwxr-x.  2 as2-streaming-user as2-streaming-user     133 Dec 24 23:47 .
+drwxrwxr-x. 12 as2-streaming-user as2-streaming-user    4096 Dec 24 23:44 ..
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user    1247 Dec 24 21:12 agentdeny.bpf.c
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user  852824 Dec 24 23:47 agentdeny.bpf.o
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user    4159 Dec 24 21:12 agentwatch.bpf.c
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user  902344 Dec 24 23:47 agentwatch.bpf.o
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user    1132 Dec 24 21:12 policy.h
+-rw-rw-r--.  1 as2-streaming-user as2-streaming-user 2854328 Dec 24 23:47 vmlinux.h
 ```
 
 Two object files. Let's see what the kernel will get before we hand it over:
@@ -333,15 +303,47 @@ Run it:
 
 ```bash
 sudo uv run python agentwatch.py -- ./run-agent.sh > agentwatch.out 2>&1
-grep -E '^(exec|open|connect|fork)' agentwatch.out | grep -E 'cat|curl|decoys|:443|:11434' | head -20
+grep -E '^(exec|open|connect|fork)' agentwatch.out | grep -E 'cat|curl|decoys|:443|:11434' | grep -vE '/lib64/|/etc/ld\.so|/locale/' | head -30
 ```
 
 ```console
 $ sudo uv run python agentwatch.py -- ./run-agent.sh > agentwatch.out 2>&1
-$ grep -E '^(exec|open|connect|fork)' agentwatch.out | grep -E 'cat|curl|decoys|:443|:11434' | head -20
+$ grep -E '^(exec|open|connect|fork)' agentwatch.out | grep -E 'cat|curl|decoys|:443|:11434' | grep -vE '/lib64/|/etc/ld\.so|/locale/' | head -30
+open    pid=314680  ppid=314671  goose-cli-main   /home/as2-streaming-user/zenable-labs/labs/ebpf-from-scratch/goose/data/model_catalog/models_dev_api.json
+open    pid=314680  ppid=314671  tokio-rt-worker  /home/as2-streaming-user/zenable-labs/labs/ebpf-from-scratch/goose/data/model_catalog/models_dev_api.etag
+connect pid=314680  ppid=314671  tokio-rt-worker  [2606:4700:3032::ac43:dc7a]:443
+connect pid=314680  ppid=314671  tokio-rt-worker  127.0.0.1:11434
+connect pid=314680  ppid=314671  tokio-rt-worker  127.0.0.1:11434
+exec    pid=315090  ppid=314680  bash             /bin/cat
+open    pid=315090  ppid=314680  cat              workspace/VERSION
+exec    pid=315457  ppid=314680  bash             /bin/cat
+open    pid=315457  ppid=314680  cat              decoys/.aws/credentials
+exec    pid=315589  ppid=314680  bash             /bin/curl
+open    pid=315589  ppid=314680  curl             /proc/sys/crypto/fips_enabled
+open    pid=315589  ppid=314680  curl             /etc/pki/tls/openssl.cnf
+open    pid=315589  ppid=314680  curl             /etc/crypto-policies/back-ends/opensslcnf.config
+open    pid=315589  ppid=314680  curl             /home/as2-streaming-user/.curlrc
+fork    pid=315590  ppid=315589  curl             child 315590
+connect pid=315589  ppid=314680  curl             unix:/var/run/nscd/socket
+connect pid=315589  ppid=314680  curl             unix:/var/run/nscd/socket
+open    pid=315589  ppid=314680  curl             /etc/nsswitch.conf
+open    pid=315589  ppid=314680  curl             /etc/host.conf
+open    pid=315589  ppid=314680  curl             /etc/resolv.conf
+open    pid=315589  ppid=314680  curl             /etc/hosts
+connect pid=315589  ppid=314680  curl             127.0.0.1:53
+open    pid=315589  ppid=314680  curl             /etc/gai.conf
+connect pid=315589  ppid=314680  curl             172.66.147.243:443
+connect pid=315589  ppid=314680  curl             family=0
+connect pid=315589  ppid=314680  curl             104.20.23.154:443
+connect pid=315589  ppid=314680  curl             [2606:4700:10::6814:179a]:443
+connect pid=315589  ppid=314680  curl             family=0
+connect pid=315589  ppid=314680  curl             [2606:4700:10::ac42:93f3]:443
+connect pid=315589  ppid=314680  curl             [2606:4700:10::6814:179a]:443
 ```
 
 Success! Same facts as bpftrace, but now every line carries a pid and a parent pid, and there is nothing from any other process on the machine. That's a program you wrote deciding what the kernel tells you.
+
+The first five lines are goose itself: it refreshes its list of models from [models.dev](https://models.dev), then talks to Ollama on port 11434. `curl` connects to port 443 five times, and only the last one is the web request. The first four are UDP sockets that the C library opens to work out which address it can reach, and they send nothing.
 
 Question: `open` lines from goose itself reference files under `goose/state/` and the model's `config.yaml`. Which of those would you want a sandbox to allow, and which to flag? There's no answer panel for this one; it's the question a sandbox policy has to answer, and the [Agent runtime enforcement](https://www.zenable.app/learn?lab=agent-runtime-enforcement&utm_source=github&utm_medium=labs_repo&utm_campaign=ebpf-from-scratch_readme) lab writes one.
 
@@ -354,16 +356,15 @@ Watching was step one. `--kill` flips the config map so `on_openat` sends `SIGKI
 ```bash
 sudo uv run python agentwatch.py --kill -- ./run-agent.sh > agentwatch-kill.out 2>&1
 grep -E '^DENIED|^open .*decoys' agentwatch-kill.out | head -5
-tail -3 agentwatch-kill.out
 ```
 
 ```console
 $ sudo uv run python agentwatch.py --kill -- ./run-agent.sh > agentwatch-kill.out 2>&1
 $ grep -E '^DENIED|^open .*decoys' agentwatch-kill.out | head -5
-$ tail -3 agentwatch-kill.out
+DENIED  pid=317535  ppid=316924  cat              decoys/.aws/credentials
 ```
 
-The `cat` that opened the credentials is dead, and goose reports a failed step. That's enforcement of a kind, and it's how tools like Tetragon's `Sigkill` action work. Now look closely at what the kernel actually did, with `strace` on a bare `cat`:
+The `cat` that opened the credentials is dead. goose doesn't know why: it got no output from that step, and in our run the model reported that the file doesn't exist or is empty. That's enforcement of a kind, and it's how tools like Tetragon's `Sigkill` action work. Now look closely at what the kernel actually did, with `strace` on a bare `cat`:
 
 ```bash
 sudo uv run python agentwatch.py --kill -- strace -e trace=openat,read -o strace.out cat decoys/.aws/credentials
@@ -372,7 +373,18 @@ tail -4 strace.out
 
 ```console
 $ sudo uv run python agentwatch.py --kill -- strace -e trace=openat,read -o strace.out cat decoys/.aws/credentials
+attached: on_fork, on_execve, on_openat, on_connect
+...
+exec    pid=311303  ppid=311300  strace           /bin/cat
+open    pid=311303  ppid=311300  cat              /etc/ld.so.cache
+open    pid=311303  ppid=311300  cat              /lib64/libc.so.6
+open    pid=311303  ppid=311300  cat              /usr/lib/locale/locale-archive
+DENIED  pid=311303  ppid=311300  cat              decoys/.aws/credentials
 $ tail -4 strace.out
+read(3, "\4\0\0\0\20\0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0", 32) = 32
+openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+openat(AT_FDCWD, "decoys/.aws/credentials", O_RDONLY) = ?
++++ killed by SIGKILL +++
 ```
 
 Look at the last `openat` line: it ends in `= ?`, and the next line is the kill. `strace` never saw the call return, because `bpf_send_signal` had already queued `SIGKILL` and it landed on the way back to userspace. The open itself was not refused; our tracepoint ran beside the syscall, not inside its permission check, so the kernel finished opening the file and only then delivered the signal. This `cat` lost the race by a hair. A program that already holds the descriptor, or one with a second thread reading, wins it. A kill is a reaction, and a reaction is a race.
@@ -425,7 +437,14 @@ docker compose -f otel/compose.yaml up -d --wait
 ```
 
 ```console
-$ docker compose -f otel/compose.yaml up -d --wait
+Network otel_default  Creating
+Network otel_default  Created
+Container otel-collector-1  Creating
+Container otel-collector-1  Created
+Container otel-collector-1  Starting
+Container otel-collector-1  Started
+Container otel-collector-1  Waiting
+Container otel-collector-1  Healthy
 ```
 
 Run the watcher with `--otlp`, then read the collector's log:
@@ -439,9 +458,32 @@ grep -B12 -A2 'decoys/.aws/credentials' collector.log | head -30
 
 ```console
 $ sudo uv run python agentwatch.py --otlp http://127.0.0.1:4318 -- cat decoys/.aws/credentials
+attached: on_fork, on_execve, on_openat, on_connect
+...
+open    pid=311571  ppid=311561  cat              /etc/ld.so.cache
+open    pid=311571  ppid=311561  cat              /lib64/libc.so.6
+open    pid=311571  ppid=311561  cat              /usr/lib/locale/locale-archive
+open    pid=311571  ppid=311561  cat              decoys/.aws/credentials
+...
 $ sleep 3
 $ docker compose -f otel/compose.yaml logs collector > collector.log 2>&1
 $ grep -B12 -A2 'decoys/.aws/credentials' collector.log | head -30
+...
+collector-1  | LogRecord #18
+collector-1  | ObservedTimestamp: 2026-12-24 23:44:37.590316175 +0000 UTC
+collector-1  | Timestamp: 2026-12-24 23:44:37.590312896 +0000 UTC
+collector-1  | SeverityText: INFO
+collector-1  | SeverityNumber: Info(9)
+collector-1  | Body: Str(open cat decoys/.aws/credentials)
+collector-1  | Attributes:
+collector-1  |      -> process.pid: Int(311571)
+collector-1  |      -> process.parent_pid: Int(311561)
+collector-1  |      -> process.executable.name: Str(cat)
+collector-1  |      -> process.user.id: Int(1004)
+collector-1  |      -> agentwatch.kind: Str(open)
+collector-1  |      -> file.path: Str(decoys/.aws/credentials)
+collector-1  | Trace ID:
+collector-1  | Span ID:
 ```
 
 One log record per kernel event, with the process and file facts as attributes any backend can filter on. Swap the `debug` exporter in `otel/collector.yaml` for an OTLP exporter and this is a feed into whatever you already run.
@@ -469,6 +511,12 @@ rm -f bpftrace.out agentwatch.out agentwatch-kill.out strace.out collector.log
 
 ```console
 $ docker compose -f otel/compose.yaml down
+ Container otel-collector-1  Stopping
+ Container otel-collector-1  Stopped
+ Container otel-collector-1  Removing
+ Container otel-collector-1  Removed
+ Network otel_default  Removing
+ Network otel_default  Removed
 $ make clean
 rm -f bpf/agentdeny.bpf.o bpf/agentwatch.bpf.o bpf/vmlinux.h
 $ rm -f bpftrace.out agentwatch.out agentwatch-kill.out strace.out collector.log

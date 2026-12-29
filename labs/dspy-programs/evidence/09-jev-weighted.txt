@@ -1,21 +1,20 @@
-2026/09/27 16:36:30 INFO dspy.evaluate.evaluate: Average Metric: 13.0 / 16 (81.2%)
-weights: build 3
+weights: chore 10
+2026/12/24 21:07:27 INFO dspy.evaluate.evaluate: Average Metric: 14.0 / 16 (87.5%)
 
-development: 81.2% exact match over 16 lines
+development: 87.5% exact match over 16 lines
 
 type          right   of
-build             1    2
+build             0    2
 chore             2    2
-docs              1    2
+docs              2    2
 feat              2    2
 fix               2    2
-perf              1    2
+perf              2    2
 refactor          2    2
 test              2    2
 
-3 wrong, the first 3:
-  docs      answered fix       fix the broken link in the contributing guide
+2 wrong, the first 2:
   build     answered chore     bump actions/checkout to v5
-  perf      answered feat      stream the export instead of buffering the whole file
+  build     answered chore     cache the uv download between workflow jobs
 
 0 answers from Jev, 16 from the cache

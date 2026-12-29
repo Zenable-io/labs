@@ -1,0 +1,7 @@
+Poll for events
+  first poll                     none
+  alice receives                 v2
+  bob receives                   v10
+  alice offline                  v3 deployed, v3 retried, v4 deployed
+  alice back, saved cursor       v3 v4
+  same cursor again              v3 v4, same eventIds

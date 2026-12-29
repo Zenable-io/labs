@@ -5,7 +5,7 @@
 # --network=host on the sandbox: Docker's build network is IPv4-only there and
 # the RUN steps below fetch from the internet.
 FROM rockylinux:8
-ARG GOOSE_VERSION=v1.53.0
+ARG GOOSE_VERSION=v1.63.0
 RUN dnf install -y -q bzip2 ca-certificates curl && dnf clean all
 # The tarball's one member is ./goose, so it is extracted by that name.
 RUN curl -fsSL "https://github.com/aaif-goose/goose/releases/download/${GOOSE_VERSION}/goose-x86_64-unknown-linux-gnu.tar.bz2" \

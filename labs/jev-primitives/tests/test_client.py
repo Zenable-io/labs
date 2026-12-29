@@ -1,5 +1,9 @@
 """Copyright (c) 2026 Zenable, Inc. Fixture replay, which is the path these tests and the exercises share."""
 
+from pathlib import Path
+from unittest.mock import Mock
+
+import httpx
 import pytest
 from jevlab.client import FixtureMiss, JevClient
 from jevlab.questions import (
@@ -56,3 +60,36 @@ def test_replay_covers_both_engine_question_shapes() -> None:
     assert set(choices) == set(nouls) == engine_names
     assert all(answer["probabilities"] for answer in choices.values())
     assert all(0 <= answer["noul"] <= 1 for answer in nouls.values())
+
+
+@pytest.mark.parametrize(
+    ("host", "configured", "model"),
+    [
+        ("https://decision.example.test", "", "jev-1.16.0"),
+        # OpenRouter answers 400 "Model typesafe/jev-1.16.0 does not exist".
+        ("https://openrouter.ai/api", "", "jev-1.16"),
+        ("https://openrouter.ai/api", "custom-model", "custom-model"),
+    ],
+)
+def test_a_live_request_names_the_model_the_way_its_host_does(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    host: str,
+    configured: str,
+    model: str,
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "placeholder")
+    monkeypatch.setenv("TYPESAFE_BASE_URL", host)
+    monkeypatch.setenv("TYPESAFE_MODEL", configured)
+    url = f"{host}/v1/systemone"
+    response = httpx.Response(
+        200, request=httpx.Request("POST", url), json={"answers": {}}
+    )
+    post = Mock(return_value=response)
+    monkeypatch.setattr(httpx, "post", post)
+
+    JevClient().ask("scenario", {}, {})
+
+    assert post.call_args.args == (url,)
+    assert post.call_args.kwargs["json"]["model"] == model

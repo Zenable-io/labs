@@ -1,40 +1,39 @@
 
-held-out: 12.5% exact match over 16 lines
+held-out: 62.5% exact match over 16 lines
 
 type          right   of
-build             0    2
+build             1    2
 chore             0    2
-docs              0    2
+docs              2    2
 feat              2    2
-fix               0    2
-perf              0    2
-refactor          0    2
+fix               2    2
+perf              1    2
+refactor          2    2
 test              0    2
 
-14 wrong, the first 6:
-  fix       answered feat      stop the reaper deleting fleets it does not own
-  fix       answered feat      return 404 rather than 500 for a deleted requirement
-  docs      answered build     write up the on-call runbook for queue backlogs
-  docs      answered build     document the rate limits on the public API
-  refactor  answered chore     split the settings page into three components
-  refactor  answered feat      collapse the two nearly identical serialisers
+6 wrong, the first 6:
+  test      answered fix       cover the expired-token branch of the authoriser
+  test      answered fix       stop the flaky clock assertion in the scheduler suite
+  build     answered test      drop Python 3.10 from the test matrix
+  perf      answered fix       skip the LLM call when the gate selects nothing
+  chore     answered fix       rotate the expired signing key
+  chore     answered fix       remove the feature flag for credit transitions
 
-held-out: 37.5% exact match over 16 lines
+held-out: 68.8% exact match over 16 lines
 
 type          right   of
-build             0    2
+build             1    2
 chore             1    2
 docs              2    2
-feat              0    2
-fix               1    2
-perf              0    2
-refactor          0    2
-test              2    2
+feat              2    2
+fix               2    2
+perf              1    2
+refactor          2    2
+test              0    2
 
-10 wrong, the first 6:
-  feat      answered fix       support filtering findings by severity
-  feat      answered docs      add a --dry-run flag to the migration runner
-  fix       answered build     stop the reaper deleting fleets it does not own
-  refactor  answered chore     split the settings page into three components
-  refactor  answered fix       collapse the two nearly identical serialisers
-  build     answered fix       pin the Node version in the Dockerfile
+5 wrong, the first 5:
+  test      answered fix       cover the expired-token branch of the authoriser
+  test      answered fix       stop the flaky clock assertion in the scheduler suite
+  build     answered chore     drop Python 3.10 from the test matrix
+  perf      answered fix       skip the LLM call when the gate selects nothing
+  chore     answered feat      rotate the expired signing key

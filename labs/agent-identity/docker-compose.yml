@@ -5,7 +5,7 @@
 # TLS checks that make a production Keycloak safe to expose.
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.0
+    image: quay.io/keycloak/keycloak:26.8.3
     container_name: agent-identity-keycloak
     # DPoP is a preview feature, so it must be named explicitly; without it
     # the client attribute below is accepted and silently does nothing, and

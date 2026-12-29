@@ -10,7 +10,7 @@ config:
         typesafe:
           models:
             # USD per million tokens: https://docs.typesafe.ai/models
-            jev-latest:
+            jev-1.16:
               rates: { input: "0.042", output: "0" }
 gateways:
   default:
@@ -32,12 +32,14 @@ llm:
       model: granite4:micro
       baseUrl: http://host.docker.internal:11434/v1
       apiKey: unused
-  - name: jev-latest
+  # OpenRouter's name for the release the router pins. TypeSafe's own API calls
+  # it jev-1.16.0.
+  - name: jev-1.16
     provider:
       custom:
         providerOverride: typesafe
         # `formats: []` is what upstream's examples/llm-guardrail-jev ships and
-        # every released image rejects it: "custom provider for model jev-latest
+        # every released image rejects it: "custom provider for model jev-1.16
         # must specify at least one format". Jev has no format of its own in the
         # enum, so declare the one it is closest to and point it at the real
         # path; `passthrough: detect` means nothing is converted either way.

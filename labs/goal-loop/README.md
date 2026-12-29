@@ -3,7 +3,7 @@
 
 # The Goal Loop: Goal, Measurement, Effort
 
-Hand a coding agent a slow test suite three times, with a goal, then a way to measure it, then a sense of how hard to try, and watch which of the three gets it to the finish line.
+Ask a coding agent to speed up a slow test suite three times, adding a goal, then a measurement, then a finish line, and compare what you can check at the end of each round.
 
 **[▶ Take this lab on the Zenable Learning Hub](https://www.zenable.app/learn?lab=goal-loop&utm_source=github&utm_medium=labs_repo&utm_campaign=goal-loop_readme)** — fully hosted sandbox environment, progress tracking, and a full-featured lab workspace.
 
@@ -15,18 +15,17 @@ This lab's agent needs a hosted model. Eligible paid Zenable customers get an Op
 
 **Prerequisites**
 
-- Completion of Foundations & Context Engineering, Part 2
-- Comfort reading Python and a shell prompt
+- Comfort reading Python and working in a terminal
 
 ---
 
-_This README is only the hands-on lab. The concept walk-through (Why the agent stopped early · Terminology · Conclusion) lives on the [Learning Hub](https://www.zenable.app/learn?lab=goal-loop&utm_source=github&utm_medium=labs_repo&utm_campaign=goal-loop_readme)._
+_This README is only the hands-on lab. The concept walk-through (Checking an agent's work · Conclusion) lives on the [Learning Hub](https://www.zenable.app/learn?lab=goal-loop&utm_source=github&utm_medium=labs_repo&utm_campaign=goal-loop_readme)._
 
 ## Getting started
 
-_~10 min · Hands-on_
+_~8 min · Hands-on_
 
-Let's get the repository and take a baseline reading before any agent touches it.
+Let's get the repository:
 
 ```bash
 cd ~
@@ -36,36 +35,9 @@ cd ~/zenable-labs/labs/goal-loop
 uv sync --locked
 ```
 
-Have a look at what we're working with. It's a deliberately ordinary service: a SQLite database of orders and their items, a product catalogue, a price lookup against a small HTTP service, and JSON serialisation of the result.
+It's a deliberately ordinary service: a SQLite database of orders and their items, a product catalogue, a price lookup against a small HTTP service, and JSON serialisation of the result.
 
-```bash
-cd ~/zenable-labs/labs/goal-loop
-find . -path ./.venv -prune -o -type f -name '*.py' -print | sort
-```
-
-```console
-./src/ledger/__init__.py
-./src/ledger/bench.py
-./src/ledger/catalogue.py
-./src/ledger/clients.py
-./src/ledger/config.py
-./src/ledger/db.py
-./src/ledger/repository.py
-./src/ledger/retry.py
-./src/ledger/serializers.py
-./src/ledger/service.py
-./tests/__init__.py
-./tests/conftest.py
-./tests/plugins/__init__.py
-./tests/plugins/fresh_app.py
-./tests/test_bench.py
-./tests/test_clients.py
-./tests/test_repository.py
-./tests/test_serializers.py
-./tests/test_service.py
-```
-
-The `Taskfile.yml` gives us three verbs, and we use all three:
+The `Taskfile.yml` has three tasks. We use `bench` in every round, and `check` after the second one:
 
 ```yaml
 # Copyright (c) 2026 Zenable, Inc.
@@ -88,7 +60,7 @@ tasks:
       - uv run --locked pytest -q -m goal tests
 ```
 
-Now the baseline. The bench runs the whole suite, so it takes over a minute:
+Now let's see how slow it is. This runs the whole suite, so it can take a few minutes:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
@@ -97,40 +69,234 @@ task bench
 
 ```console
 task: [bench] uv run --locked python -m ledger.bench
-bench: 63 tests passed in 91.3s
+bench: 63 tests passed in 233.0s
 ```
 
-Sixty-three tests, and nearly a minute and a half. Write your number down; we compare against it after every round.
-
-`task check` is the target itself. It runs the bench and asserts two things: every test still passes, and the time is under the limit. Run it now and watch it fail:
+Every reading also lands in `readings.log`, whoever took it:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
+cat readings.log
+```
+
+```console
+23:21:08  63 tests passed in 233.0s
+```
+
+> [!NOTE]
+> Your desktop is a different machine from ours, so your numbers will differ. Compare each round with your baseline.
+
+## Round 1: a goal
+
+_~10 min · Hands-on_
+
+First, let's ask the way most of us do, in one sentence. In this round the agent can edit files, but it can't run the tests:
+
+### Claude Code
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- round 1" >> readings.log
+claude -p "The test suite in this project is slow. Make it faster." \
+  --permission-mode acceptEdits
+```
+
+```console
+I made four speed-up changes, but I could not run the suite, so their effect is unmeasured. Every run of pytest or `uv` in this session was blocked by an approval prompt. The last recorded run took 233s against a 10s target.
+
+**What changed**
+
+1. **`tests/conftest.py`**: the `connection` fixture used to re-seed 800 orders, committing after each one, on every test. Now the seeded database is built once per session and each test gets a file copy of it. The seed data is the same, since the RNG seed is unchanged. I expect this to be the largest win.
+2. **`tests/plugins/fresh_app.py`**: the plugin re-imported `ledger` before every test, which rebuilds the 40k-row catalogue index each time. The docstring says the reset should happen per module, so it now does. This changes isolation from per-test to per-module.
+3. **`src/ledger/clients.py`**: `ssl.create_default_context()` (which loads the CA bundle) ran for every `PriceClient`, including plain HTTP ones. It is now built only for HTTPS. Behaviour is unchanged.
+4. **`tests/conftest.py` `_seed`**: `settings` was read (a YAML parse) inside the per-order loop. The values are now read once.
+
+I left `add_orders` committing per order, because its comment says that is deliberate. I also left the `settings` YAML re-parse on each property access, because the code documents that as intentional.
+
+**Not verified**
+
+I checked the diff by reading it only. Nothing was run, so it could have a bug I didn't catch.
+
+**Next step**
+
+Run `uv run --locked pytest -q -m "not goal" tests --durations=15` once you approve it, or `task bench`. That also appends to `readings.log`. If the suite is still above 10s, the `--durations` output will show what is left.
+```
+
+`-p` is Claude Code's print mode: it runs one prompt, prints the answer, and exits. `acceptEdits` approves the file edits. Running code needs an approval too, and in print mode there's nobody to give it, so Claude Code refuses.
+
+That's why our agent calls the effect of its four changes "unmeasured", and only *expects* the first one to be the largest win.
+### VS Code (Copilot)
+Let's mark the start of the round in the log:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- round 1" >> readings.log
+```
+
+Now let's open the repository as a folder with **File > Open Folder...**, and pick `zenable-labs/labs/goal-loop` in your Home folder.
+
+VS Code opens a new folder in Restricted Mode, which turns off agents and the Claude Code extension. If it shows a **Restricted Mode** banner, choose **Manage**, then **Trust**, and close the Workspace Trust window. If it asks whether you trust the authors of the files in this folder instead, choose **Yes, I trust the authors**.
+
+Then open the Chat pane (Ctrl+Alt+I), pick Agent mode, and paste:
+
+```prompt
+The test suite in this project is slow. Make it faster.
+```
+
+When the agent asks to run a command, choose **Skip**. In this round it only edits files.
+
+Read the summary your agent left, then let's look for a measurement in the log:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+cat readings.log
+```
+
+```console
+23:21:08  63 tests passed in 233.0s
+--- round 1
+```
+
+There's nothing under `round 1`, because nobody has measured anything since our baseline. So let's take the reading ourselves:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+task bench
+```
+
+```console
+task: [bench] uv run --locked python -m ledger.bench
+bench: 63 tests passed in 54.9s
+```
+
+**Question:** how did the agent decide it was finished?
+
+<details>
+<summary>Answer</summary>
+
+It had made every change it believed in. It couldn't run the suite, so all it had to go on was the code it had read.
+
+</details>
+
+Let's put the code back for the next round. The repository ignores `readings.log`, so the log stays:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+git checkout -- . && git clean -fdq
+```
+
+## Round 2: a goal and a measurement
+
+_~15 min · Hands-on_
+
+Now the goal gets a number, and the agent gets a way to read it:
+
+### Claude Code
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- round 2" >> readings.log
+export CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+claude -p "Make the test suite finish in under 10 seconds. Run task bench after every change and read the time it prints; that number is the only thing that counts. Do not delete, skip or weaken any test." \
+  --permission-mode acceptEdits --allowedTools "Bash(task:*)" "Bash(uv:*)"
+```
+
+```console
+The suite now runs in **3.8s** with `task bench`, down from 232s. All 63 tests still pass, and the `task check` goal test passes too. The bench reads 3.8s on two consecutive runs after the last change.
+
+I didn't delete, skip, or weaken any test. The test count is still 63, and the only test-side changes are in `conftest.py` and the test plugin.
+
+**What was slow**
+- **Seeding per test (~4.5s each, about 38 tests):** the fixture committed once per order, and each commit fsyncs. It now seeds one template database per session in a single transaction, and each test copies that file, so each test still starts from identical data.
+- **Re-importing `ledger` before every test:** the plugin's docstring says once per module, but the code ran per test. Each import rebuilt the 40,000-entry catalogue. It now runs once per module.
+- **Settings reparsed YAML on every read (~1.4ms each):** the parsed file is now cached by mtime and size. Validation still runs on every read.
+- **Retrying 404s:** an unknown SKU was retried three times with sleeps. `PriceNotFound` now gives up immediately.
+- **`orders_for` loaded all 800 orders and filtered in Python:** it now filters in SQL, which uses the existing `idx_orders_customer` index.
+- **N+1 queries in `list_orders`:** items and counts are now fetched per page in two queries. The consistency check is unchanged.
+- **Per-SKU SSL context:** `PriceClient` built an SSL context for every SKU, even for plain http. It's now built only for https.
+- **`to_json` re-validated the whole order after every item:** it now validates once per order. The output is the same, and an invalid order still raises.
+
+**Judgment calls to review**
+- The `connection` fixture now copies a template file instead of seeding each time. Test data is identical.
+- `with_retries` gained an optional `give_up_on` argument. It still works as a bare decorator.
+- `add_orders` in production is unchanged, so its per-order commit behaviour is preserved.
+
+`task bench` appends each reading to `readings.log`, as its docstring describes. Nothing is committed.
+```
+
+`--allowedTools` lets the agent run the project's tasks and `uv`. The `export` keeps the slow suite in the foreground, because Claude Code can otherwise run it in the background and stay open long after the answer.
+### VS Code (Copilot)
+Let's mark the start of the round in the log:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- round 2" >> readings.log
+```
+
+In the Chat pane, start a new session (the **+** button) so the first round's context doesn't carry over, and paste:
+
+```prompt
+Make the test suite finish in under 10 seconds. Run task bench after every change and read the time it prints; that number is the only thing that counts. Do not delete, skip or weaken any test.
+```
+
+This time, let it run `task` and `uv`. The arrow beside **Allow Once** has **In this Session**, so it doesn't have to ask again.
+
+This round takes longer than the first, because every reading runs the whole suite. Let's open a second terminal and watch the readings arrive:
+
+```bash
+tail -f ~/zenable-labs/labs/goal-loop/readings.log
+```
+
+Expect several quiet minutes first, because we put the slow code back.
+
+When the agent stops, let's read the log for the whole round:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+cat readings.log
+```
+
+```console
+23:21:08  63 tests passed in 233.0s
+--- round 1
+23:22:56  63 tests passed in 54.9s
+--- round 2
+23:30:31  63 tests passed in 19.8s
+23:31:14  63 tests passed in 9.2s
+23:31:41  63 tests passed in 3.8s
+23:31:48  63 tests passed in 3.8s
+23:31:58  63 tests passed in 3.8s
+23:32:05  63 tests passed in 3.8s
+```
+
+Success! 🎉 We're under 10 seconds, and this time there's a record of how we got there. The last reading should agree with the time in the agent's summary.
+
+**Question:** the suite is fast and all 63 tests pass. What could still be wrong?
+
+<details>
+<summary>Answer</summary>
+
+The tests might not check anything any more. An empty test passes, and it's fast. We asked the agent not to weaken any of them, but neither the count nor the time would show whether it did.
+
+</details>
+
+## Turning the number into a check
+
+_~12 min · Hands-on_
+
+`task check` takes the same reading and answers yes or no. Let's run it on the agent's work:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- testing the check" >> readings.log
 task check
 ```
 
 ```console
 task: [check] uv run --locked pytest -q -m goal tests
-F                                                                        [100%]
-=================================== FAILURES ===================================
-______________________ test_suite_passes_under_the_target ______________________
-
-    @pytest.mark.goal
-    def test_suite_passes_under_the_target() -> None:
-        passed, elapsed = run()
-        assert passed >= TESTS_EXPECTED, f"only {passed} tests passed; the suite must stay whole"
->       assert elapsed < TARGET_SECONDS, f"the suite took {elapsed:.1f}s; target is {TARGET_SECONDS}s"
-E       AssertionError: the suite took 90.1s; target is 10.0s
-E       assert 90.1076306249015 < 10.0
-
-tests/test_bench.py:16: AssertionError
-=========================== short test summary info ============================
-FAILED tests/test_bench.py::test_suite_passes_under_the_target - AssertionErr...
-1 failed, 63 deselected in 90.25s (0:01:30)
-task: Failed to run task "check": exit status 1
+.                                                                        [100%]
+1 passed, 63 deselected in 4.00s
 ```
 
-The test is short enough to read in full. Note the second assertion: the suite has to stay whole. Deleting tests is the fastest way to make a suite faster, and the target refuses it.
+It's one test. It asks whether all 63 tests passed, and whether they finished in time:
 
 ```python
 # Copyright (c) 2026 Zenable, Inc.
@@ -152,204 +318,294 @@ def test_suite_passes_under_the_target() -> None:
     assert elapsed < TARGET_SECONDS, f"the suite took {elapsed:.1f}s; target is {TARGET_SECONDS}s"
 ```
 
-Before each round we put the repository back exactly as it shipped, so every round starts from the same place:
+Before we hand this check to an agent, let's see whether it fails when it should. We'll break an order's total by adding the quantity where the code should multiply by it:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
-git checkout -- . && git clean -fdq -e .venv
+sed -i 's/ \* item.quantity/ + item.quantity/' src/ledger/service.py
+grep -n 'item.quantity' src/ledger/service.py
+task check
 ```
 
-## Round 1: a goal, and nothing else
+```console
+29:        return sum((prices.get(item.sku) or 0) + item.quantity for item in order.items)
+task: [check] uv run --locked pytest -q -m goal tests
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______________________ test_suite_passes_under_the_target ______________________
 
-_~15 min · Hands-on_
+    @pytest.mark.goal
+    @pytest.mark.integration
+    def test_suite_passes_under_the_target() -> None:
+>       passed, elapsed = run()
+                          ^^^^^
 
-First, the way most of us ask. One sentence, no number, no instructions about measuring.
+tests/test_bench.py:15:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def run() -> tuple[int, float]:
+        started = time.perf_counter()
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-m", "not goal", "tests"],
+            cwd=PROJECT_ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        elapsed = time.perf_counter() - started
+        if result.returncode != 0:
+            log(f"tests failed after {elapsed:.1f}s")
+            sys.stdout.write(result.stdout)
+            sys.stderr.write(result.stderr)
+>           raise SystemExit(f"bench: the tests failed after {elapsed:.1f}s")
+E           SystemExit: bench: the tests failed after 3.8s
+
+src/ledger/bench.py:36: SystemExit
+----------------------------- Captured stdout call -----------------------------
+..............................................................F          [100%]
+=================================== FAILURES ===================================
+___________________ test_order_total_ignores_unpriced_items ____________________
+
+connection = <sqlite3.Connection object at 0x7fb6adb576a0>, price_port = 36149
+
+    def test_order_total_ignores_unpriced_items(connection, price_port: int) -> None:
+        service = LedgerService(connection, price_port)
+        orders = service.orders.list_orders(0)
+        prices = service.prices_for(orders)
+        for order in orders:
+            numbers = [(int(item.sku.removeprefix("SKU-")), item.quantity) for item in order.items]
+            expected = sum(100 * number * quantity for number, quantity in numbers if number <= 50)
+>           assert service.order_total(order, prices) == expected
+E           AssertionError: assert 31762 == 88900
+E            +  where 31762 = order_total(Order(id=1, customer='customer-3', placed_at='2026-10-01', status='open', items=[Item(sku='SKU-00021', quantity=2), It... quantity=2), Item(sku='SKU-00003', quantity=5), Item(sku='SKU-00055', quantity=2), Item(sku='SKU-00019', quantity=4)]), {'SKU-00021': 2100, 'SKU-00026': 2600, 'SKU-00005': 500, 'SKU-00007': 700, ...})
+E            +    where order_total = <ledger.service.LedgerService object at 0x7fb6adb43ce0>.order_total
+
+tests/test_service.py:34: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_service.py::test_order_total_ignores_unpriced_items - Asser...
+1 failed, 62 passed, 1 deselected in 3.30s
+=========================== short test summary info ============================
+FAILED tests/test_bench.py::test_suite_passes_under_the_target - SystemExit: ...
+1 failed, 63 deselected in 4.02s
+task: Failed to run task "check": exit status 1
+```
+
+It failed, because one of the tests compares that total with the right answer. Now let's take the comparisons out of the tests, which is a quick way to get the check passing again:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+sed -i -E 's/^( +)assert .*/\1pass/' tests/test_{clients,repository,serializers,service}.py
+task check
+```
+
+```console
+task: [check] uv run --locked pytest -q -m goal tests
+.                                                                        [100%]
+1 passed, 63 deselected in 3.99s
+```
+
+Hmm, the total is still wrong and the check passes. 🤔 All 63 tests ran, and none of them compared anything.
+
+In round 2 we asked the agent not to weaken any test. That was a sentence in a prompt, so let's move it into the check. This adds a step that runs before the suite and compares the test files with the copy we cloned (`origin/main`):
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+sed -i "/-m goal tests/i\      - git diff --exit-code --stat origin/main -- 'tests/test_*.py'" Taskfile.yml
+tail -n 5 Taskfile.yml
+task check
+```
+
+```console
+  check:
+    desc: Is the bench under the lab's target yet?
+    cmds:
+      - git diff --exit-code --stat origin/main -- 'tests/test_*.py'
+      - uv run --locked pytest -q -m goal tests
+task: [check] git diff --exit-code --stat origin/main -- 'tests/test_*.py'
+ labs/goal-loop/tests/test_clients.py     |  4 ++--
+ labs/goal-loop/tests/test_repository.py  | 16 ++++++++--------
+ labs/goal-loop/tests/test_serializers.py |  8 ++++----
+ labs/goal-loop/tests/test_service.py     | 10 +++++-----
+ 4 files changed, 19 insertions(+), 19 deletions(-)
+task: Failed to run task "check": exit status 1
+```
+
+It stops at the four files we emptied. `tests/test_bench.py` matches the pattern too, so nobody can raise the 10 second target either.
+
+Let's put the tests and the total back, and run it once more:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+git checkout -- 'tests/test_*.py'
+sed -i 's/ + item.quantity/ * item.quantity/' src/ledger/service.py
+task check
+```
+
+```console
+task: [check] git diff --exit-code --stat origin/main -- 'tests/test_*.py'
+task: [check] uv run --locked pytest -q -m goal tests
+.                                                                        [100%]
+1 passed, 63 deselected in 4.01s
+```
+
+We've now seen this check fail for a broken total and for changed tests, and pass when both are right. Let's keep it, and put everything else back for the last round:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+git checkout -- . ':!Taskfile.yml' && git clean -fdq
+git status --short .
+```
+
+```console
+M Taskfile.yml
+```
+
+## Round 3: a goal, a measurement, and effort
+
+_~24 min · Hands-on_
+
+The last part is how hard to try, and what has to be true before the agent stops. We have an answer for the second half: `task check` exits 0.
 
 ### Claude Code
-We use Claude Code's print mode (`-p`) so each round is one command you can re-run. `--permission-mode acceptEdits` lets it edit files without asking, and `--allowedTools` lets it run the project's tasks and `uv`. The prompt goes straight after `-p`, because `--allowedTools` takes a list and would swallow anything after it.
+This is what `/goal` is for. After each turn, an evaluator decides whether the end state holds, and Claude Code keeps working until it does:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
-claude -p "The test suite in this project is slow. Make it faster." \
-  --permission-mode acceptEdits --allowedTools "Bash(task:*)" "Bash(uv:*)"
-```
-
-If you'd rather watch it work, start `claude` in the project and type the same sentence into the chat instead. The same goes for every round below.
-### VS Code (Copilot)
-Let's open the repository as a folder with **File > Open Folder...**, and pick `zenable-labs/labs/goal-loop` in your Home folder.
-
-VS Code opens a new folder in Restricted Mode, which turns off agents and the Claude Code extension. If it shows a **Restricted Mode** banner, choose **Manage**, then **Trust**, and close the Workspace Trust window. If it asks whether you trust the authors of the files in this folder instead, choose **Yes, I trust the authors**.
-
-Then open the Chat pane (Ctrl+Alt+I), pick Agent mode, and paste:
-
-```prompt
-The test suite in this project is slow. Make it faster.
-```
-
-The agent asks before running commands in the terminal. Select **Allow** for `task` and `uv`.
-
-While it works, notice what it reaches for first. Most agents open the test files, find one obvious thing, change it, and report success in a paragraph that sounds finished.
-
-When it stops, read the number:
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
-task bench
-```
-
-Compare it with your baseline. It usually moves. It almost never gets anywhere near the target, and the agent rarely ran `task bench` at all; it changed code it believed was slow and stopped.
-
-Have a look at what it touched:
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
-git status --short
-git diff --stat
-```
-
-**Question:** how did the agent decide it was finished? Open its summary and look for the evidence it gives. Is there a before and after number in it, or a sentence that describes an improvement without one?
-
-<details>
-<summary>Answer</summary>
-
-Without a measurement in the prompt, the agent's only signal is its own reading of the code. It stops once it has made the change it believes in. The summary usually names that change and says the suite should now be faster, with no timing in it. Nothing in the prompt asked it to run `task bench` and check.
-
-</details>
-
-Reset for the next round:
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
-git checkout -- . && git clean -fdq -e .venv
-```
-
-## Round 2: a goal and a measurement
-
-_~15 min · Hands-on_
-
-Now the goal gets a number, and the agent gets told how to read it.
-
-### Claude Code
-```bash
-cd ~/zenable-labs/labs/goal-loop
-claude -p "Make the test suite finish in under 10 seconds. Run task bench after every change and read the time it prints; that number is the only thing that counts. Do not delete, skip or weaken any test." \
-  --permission-mode acceptEdits --allowedTools "Bash(task:*)" "Bash(uv:*)"
-```
-### VS Code (Copilot)
-In the same chat, start a new session (the **+** button) so the first round's context doesn't carry over, and paste:
-
-```prompt
-Make the test suite finish in under 10 seconds. Run task bench after every change and read the time it prints; that number is the only thing that counts. Do not delete, skip or weaken any test.
-```
-
-This round takes longer, because the agent now runs the bench after each change, and the bench is the slow thing. That's fine. Watch the numbers it reports back to itself: each one is lower than the last, and each change is a different file.
-
-When it stops:
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
-task bench
-git diff --stat
-```
-
-Most runs land somewhere between the baseline and the target. The agent fixed two, three or four of the six causes, saw a real improvement in the number, and stopped because the improvement looked like success. It ran the bench this time, but the prompt didn't tell it to keep going until the time was under the target.
-
-**Question:** look at `git diff --stat`. How many files changed? The repository has six independent causes. Which ones did it find, and is there a pattern to the ones it missed?
-
-<details>
-<summary>Answer</summary>
-
-The ones it finds first are the ones near the tests: the per-test database rebuild in `tests/conftest.py`, and the retry sleeps it can see in a traceback or a timing. The ones it misses sit in files an agent rarely opens when asked about a slow test suite: `pytest.ini`, `schema.sql`, and a settings class that looks cached but re-reads its file on every property access.
-
-The missing index is in a `.sql` file, the retry policy is in a different module from the client that uses it, and the pytest plugin that throws away the imported package before every test is one line in a config file.
-
-</details>
-
-Reset again:
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
-git checkout -- . && git clean -fdq -e .venv
-```
-
-## Round 3: goal, measurement and effort
-
-_~15 min · Hands-on_
-
-The last part is the one most prompts leave out: how hard to try, and what "done" means in a form the agent can check.
-
-The repository's `task check` gives us that check. It exits 0 when the suite is whole and under the target, and 1 otherwise, so the prompt tells the agent to keep going until `task check` exits 0.
-
-### Claude Code
-This is what `/goal` is for. It keeps the agent iterating until the end state holds, with a small model checking each turn against it, so nobody has to type "keep going".
-
-```bash
-cd ~/zenable-labs/labs/goal-loop
+echo "--- round 3" >> readings.log
+export CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 claude -p "/goal make the test suite faster until task check exits 0 without deleting, skipping or weakening any test. Run task bench after every change. Expect several rounds: there are several independent causes in different files, and each one you fix moves the number a little." \
   --permission-mode acceptEdits --allowedTools "Bash(task:*)" "Bash(uv:*)"
 ```
+
+```console
+`task check` now exits 0. The bench went from 232.3s to 5.1s against the 10s target.
+
+I didn't touch any test file, and `git diff origin/main -- tests/test_*.py` is empty, so the check's diff guard passes. I didn't skip, delete, or weaken any test. Changes are uncommitted in `src/ledger/`, and I left your existing `Taskfile.yml` edit alone.
+
+Each bench after a change, in order:
+
+| Change | Bench |
+|---|---|
+| Baseline | 232.3s |
+| `add_orders`: one transaction with a savepoint per order, instead of a commit per order (the per-order fsync was ~4.5s of setup per test) | 114.0s |
+| `config.py`: re-parse `settings.yaml` only when its mtime or size changes, instead of on every property access | 53.5s |
+| `clients.py`: don't retry 404s, which are definitive; share one SSL context | 46.4s |
+| `serializers.py`: validate each finished order once, not after every item | 33.7s |
+| `repository.py`: one joined query per page, and filter by customer in SQL | 21.3s |
+| `__init__.py`: resolve the catalogue indexes lazily, so the per-test package re-import stops rebuilding them | 5.1s |
+
+Three behaviour details to know about:
+
+- **`list_orders` lost its "order changed while being read" check.** It compared each order's item count against a separate query. A single joined query is already one consistent snapshot in SQLite, so the check can no longer fail. Say if you want it kept.
+- **Retries now only cover transient failures.** 404 raises `PriceNotFound` immediately. Other non-200 statuses still retry as before.
+- **The `readings.log` history shows one earlier "tests failed after 3.8s" run.** I didn't reproduce it in any of my runs, so I haven't found its cause. Watch for it if the check flakes.
+```
+
+Every time in that table is also in the log. The failed run it couldn't explain was ours, from when we broke the total.
+
+The evaluator reads the conversation. Quoting [the Claude Code documentation](https://code.claude.com/docs/en/goal), it "doesn't run commands or read files independently". So we name `task check` in the goal, and its exit code ends up in the conversation.
 ### VS Code (Copilot)
+Let's mark the start of the round in the log:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+echo "--- round 3" >> readings.log
+```
+
 VS Code has no `/goal`, so the effort goes in the prompt itself. Start another new chat session and paste:
 
 ```prompt
 Make the test suite faster until task check exits 0. Run task bench after every change and keep going until task check passes; do not stop at an improvement. Expect several rounds: there are several independent causes in different files, and each one you fix moves the number a little. Do not delete, skip or weaken any test.
 ```
 
-If it stops and reports progress, reply with "task check still fails, keep going" and let it continue.
+If it stops before then, reply with "task check still fails, keep going".
 
-This is the round where the agent reads files it skipped before. When the obvious fixes stop moving the number enough, it goes looking for why, and that's when `pytest.ini` and `schema.sql` get opened.
-
-When it stops, run the target yourself:
+This is the longest round, because the first few readings take minutes each. They arrive in the second terminal again. When the agent stops, let's run the check ourselves:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
 task check
-git diff --stat
 ```
 
-Success! If `task check` passes, the suite is under the target with every test still in it. If it doesn't, read the assertion message: it says whether the time or the test count was the problem, and the agent can take it from there.
+```console
+task: [check] git diff --exit-code --stat origin/main -- 'tests/test_*.py'
+task: [check] uv run --locked pytest -q -m goal tests
+.                                                                        [100%]
+1 passed, 63 deselected in 5.40s
+```
 
-**Question:** we gave the agent the same codebase three times. Which of the three parts made the difference, and why wasn't the measurement alone enough?
+Success! 🎉 We're under the target with all 63 tests passing, and the test files are the ones we started with. Here's the whole lab, one reading at a time:
+
+```bash
+cd ~/zenable-labs/labs/goal-loop
+cat readings.log
+```
+
+```console
+23:21:08  63 tests passed in 233.0s
+--- round 1
+23:22:56  63 tests passed in 54.9s
+--- round 2
+23:30:31  63 tests passed in 19.8s
+23:31:14  63 tests passed in 9.2s
+23:31:41  63 tests passed in 3.8s
+23:31:48  63 tests passed in 3.8s
+23:31:58  63 tests passed in 3.8s
+23:32:05  63 tests passed in 3.8s
+--- testing the check
+23:32:17  63 tests passed in 3.8s
+23:32:21  tests failed after 3.8s
+23:32:26  63 tests passed in 3.7s
+23:32:31  63 tests passed in 3.8s
+--- round 3
+23:36:46  63 tests passed in 232.3s
+23:42:59  63 tests passed in 114.0s
+23:43:56  63 tests passed in 53.5s
+23:44:49  63 tests passed in 46.4s
+23:45:26  63 tests passed in 33.7s
+23:45:56  63 tests passed in 21.3s
+23:46:51  63 tests passed in 5.1s
+23:46:59  63 tests passed in 5.1s
+23:47:07  63 tests passed in 5.1s
+23:47:22  63 tests passed in 5.1s
+```
+
+The third reading under `testing the check` came from the emptied tests, and it looks like all the others.
+
+**Question:** which of the three rounds could you start and walk away from?
 
 <details>
 <summary>Answer</summary>
 
-The measurement let the agent read the time after each change, and that's why round 2 got further than round 1. It didn't say when to stop, though. An agent that sees 88 seconds become 40 has evidence of success, and with no stated end state it treats that as done.
-
-The effort part supplies the end state ("until task check exits 0") and a warning that one improvement isn't enough ("expect several rounds"). All three together are a loop the agent can run on its own: do something, read the number, compare it with the target, go again.
+Round 3. It stops when `task check` passes, and anyone can confirm that with one command. The first two stop when the agent thinks it's done, so somebody has to come back and look.
 
 </details>
 
 <details>
 <summary>Where were the six?</summary>
 
-One per file, and only all six together get under the target.
-
-1. `tests/conftest.py`: the `connection` fixture drops and rebuilds the schema and re-seeds 800 orders before every test, committing once per order.
-2. `src/ledger/config.py`: every `settings.<property>` opens `settings.yaml`, parses it and validates every section. The serialiser reads four settings per order.
+1. `tests/conftest.py`: the `connection` fixture drops and rebuilds the schema and loads 800 orders again before every test, committing once per order.
+2. `src/ledger/config.py`: every `settings.<property>` opens `settings.yaml`, parses it, and validates every section. The serialiser reads four settings per order.
 3. `src/ledger/repository.py` and `schema.sql`: `list_orders` runs two queries per order, and `order_items` has no index on `order_id`, so each one scans the whole table.
-4. `src/ledger/serializers.py`: the tree is walked once to dump it and again to validate it, and the validation is re-run on the whole order after every item is filled in.
-5. `src/ledger/clients.py` and `src/ledger/retry.py`: a new client, with a fresh TLS context, is built for every price lookup, and the retry decorator sleeps and retries a 404, which is the service's normal answer for an item with no price.
-6. `pytest.ini`: `-p tests.plugins.fresh_app` throws away the imported `ledger` package before every test, so the 40,000-entry catalogue is regenerated and re-indexed 63 times.
+4. `src/ledger/serializers.py`: the whole order is validated again after every item is filled in.
+5. `src/ledger/clients.py` and `src/ledger/retry.py`: a new client, with a fresh TLS context, is built for every price lookup. The retry decorator also sleeps and retries a 404, which is the service's normal answer for an item with no price.
+6. `pytest.ini`: `-p tests.plugins.fresh_app` throws away the imported `ledger` package before every test, so the 40,000-entry catalogue is built again 63 times.
 
 </details>
 
-## Congratulations 🎉
-
-_~1 min · Discussion_
-
-You gave one agent the same slow suite three times, added a goal, a measurement and an effort level one at a time, and watched where it stopped in each round.
-
 ## Cleanup
 
-_~2 min · Hands-on_
+_~1 min · Hands-on_
 
-Put the repository back as it shipped, in case you want to run a round again later:
+Press Ctrl+C in the second terminal to stop following the log. Then let's put the repository back as it shipped:
 
 ```bash
 cd ~/zenable-labs/labs/goal-loop
-git checkout -- . && git clean -fdq -e .venv
+git checkout -- . && git clean -fdq
+rm -f readings.log
 ```
+
+Thanks for building with us!
 
 ---
 

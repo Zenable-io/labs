@@ -41,20 +41,21 @@ $ git clone https://github.com/Zenable-io/labs.git ~/zenable-labs 2>/dev/null \
 >   || git -C ~/zenable-labs pull --ff-only
 $ cd ~/zenable-labs/labs/mcp-get-started
 $ uv sync --locked
-Using CPython 3.12.15 interpreter at: /usr/bin/python3.12
+Using CPython 3.12.16 interpreter at: /usr/local/libexec/zenable/python/bin/python3
 Creating virtual environment at: .venv
-Resolved 89 packages in 0.67ms
-Prepared 79 packages in 600ms
-Installed 79 packages in 1.00s
- + aiofile==3.12.3
- + annotated-doc==0.0.5
+Resolved 78 packages in 1ms
 ...
- + fastmcp==4.0.10
+Installed 72 packages in 312ms
+ + aiofile==3.14.0
+ + annotated-doc==0.0.7
 ...
- + pydocket==0.26.0
+ + fastmcp==4.2.10
 ...
- + uvicorn==0.54.0
- + websockets==17.1
+ + pydocket==0.36.1
+...
+ + uvicorn==0.58.0
+ + watchfiles==1.3.0
+ + websockets==17.4
 ```
 
 Confirm the toolchain:
@@ -64,14 +65,17 @@ uv run fastmcp version
 ```
 
 ```console
-FastMCP version:                                                          4.0.10
+FastMCP version:                                                          4.2.10
 MCP version:                                                               2.3.0
-Python version:                                                          3.12.15
+Python version:                                                          3.12.16
 Platform:                  Linux-7.2.6-1.el8.elrepo.x86_64-x86_64-with-glibc2.28
-FastMCP root path: /home/rocky/zenable-labs/labs/mcp-get-started/.venv/lib/pyth…
+FastMCP root path: /home/as2-streaming-user/zenable-labs/labs/mcp-get-started/.…
+
+🎉 FastMCP update available: 4.2.11
+Run: pip install --upgrade fastmcp
 ```
 
-Your platform line will differ, and that's fine. Those first two lines are the ones that matter: FastMCP 4 and MCP SDK 2, which is the pairing that speaks the 2026-07-28 protocol revision we use throughout this lab.
+Your platform line will differ, and that's fine. Skip the update notice as well: the lab's lockfile pins the versions we tested. Those first two lines are the ones that matter: FastMCP 4 and MCP SDK 2, which is the pairing that speaks the 2026-07-28 protocol revision we use throughout this lab.
 
 ## Your first MCP server
 
@@ -149,7 +153,7 @@ printf '%s\n' \
     "_meta": {
       "io.modelcontextprotocol/serverInfo": {
         "name": "mcp-get-started",
-        "version": "4.0.10"
+        "version": "4.2.10"
       }
     },
     "ttlMs": 0,
@@ -160,14 +164,14 @@ printf '%s\n' \
     "capabilities": {
       "logging": {},
       "prompts": {
-        "listChanged": false
+        "listChanged": true
       },
       "resources": {
-        "subscribe": false,
-        "listChanged": false
+        "subscribe": true,
+        "listChanged": true
       },
       "tools": {
-        "listChanged": false
+        "listChanged": true
       },
       "extensions": {
         "io.modelcontextprotocol/ui": {},
@@ -274,9 +278,13 @@ PY
 The call is rejected before your function ever runs:
 
 ```console
-[08/27/26 08:40:04] INFO     Starting MCP server 'mcp-get-started' with transport 'stdio'
-                    WARNING  Invalid arguments for tool 'add': [{'type': 'int_parsing', 'loc': ('a',), 'msg': 'Input should be a valid integer,
-                             unable to parse string as an integer', 'input': 'two'}]
+...
+[12/24/26 21:07:29] INFO     Starting MCP server                transport.py:295
+                             'mcp-get-started' with transport
+                             'stdio'
+                    WARNING  Invalid arguments for tool 'add':    server.py:1891
+                             {'error_count': 1, 'error_types':
+                             ['int_parsing']}
 Traceback (most recent call last):
   File "<stdin>", line 12, in <module>
 ...
@@ -284,7 +292,7 @@ Traceback (most recent call last):
 fastmcp.exceptions.ToolError: 1 validation error for call[add]
 a
   Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='two', input_type=str]
-    For further information visit https://errors.pydantic.dev/2.13/v/int_parsing
+    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing
 ```
 
 The `WARNING` line is the server rejecting the call; everything after it is your client raising on the error it got back.
@@ -349,15 +357,15 @@ docker compose logs --no-log-prefix
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                FastMCP 4.0.10                                │
+│                                FastMCP 4.2.11                                │
 │                            https://gofastmcp.com                             │
 │                                                                              │
-│                  🖥  Server:      mcp-get-started, 4.0.10                     │
+│                  🖥  Server:      mcp-get-started, 4.2.11                     │
 │                  🚀 Deploy free: https://horizon.prefect.io                  │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ...
-[08/26/26 21:27:16] INFO     Starting MCP server                transport.py:363
+[12/24/26 21:07:43] INFO     Starting MCP server                transport.py:419
                              'mcp-get-started' with transport
                              'http' on http://0.0.0.0:8000/mcp
 INFO:     Started server process [1]
@@ -413,7 +421,7 @@ goose --version
 ```
 
 ```console
-1.53.0
+1.61.1
 ```
 
 ### VS Code (Copilot)
@@ -486,18 +494,16 @@ chatrecall:	      enabled: false
 code_execution:	      enabled: false
 developer:	      enabled: true
 extensionmanager:	      enabled: true
-orchestrator:	      enabled: false
 scheduler:	      enabled: true
-skills:	      enabled: true
 summarize:	      enabled: false
 summon:	      enabled: true
 todo:	      enabled: false
 tom:	      enabled: true
 ```
 
-Eight of thirteen on, before a single MCP server has been added. Each contributes tools to the list the model picks from: `analyze`, `delegate`, `load_skill`, `create_app`, `manage_extensions` and more, about a dozen tools next to your server's three. Given a list like that and asked to add two numbers, a small model reaches for `analyze` and never touches your server. Given three tools, it picks correctly.
+Seven of eleven on, before a single MCP server has been added. Each contributes tools to the list the model picks from: `shell`, `analyze`, `delegate`, `create_app`, `manage_extensions` and more. With the `load_skill` tool goose always offers, that's 17 tools next to your server's three. Given a list like that and asked to add two numbers, a small model reaches for `analyze` and never touches your server. Given your three and `load_skill`, it picks correctly.
 
-The profile lists all thirteen with `enabled: false` rather than only the ones that matter today, because goose treats any it can't find as enabled by default. `goose session --no-profile` would get the same result in one flag; a file you can read shows exactly what the agent was given.
+The profile lists all eleven with `enabled: false` rather than only the ones that matter today, because goose treats any it can't find as enabled by default. `goose session --no-profile` would get the same result in one flag; a file you can read shows exactly which extensions the agent was given.
 
 </details>
 
@@ -509,24 +515,24 @@ Set `GOOSE_PROVIDER` and `GOOSE_MODEL` in `goose/config/config.yaml` and add the
 </details>
 
 ### VS Code (Copilot)
-Now point VS Code at your server. VS Code reads MCP servers for a workspace from `.vscode/mcp.json`, so we write one with a single entry: your server, over Streamable HTTP, at the URL you just checked with curl.
+Now point VS Code at your server. Copilot sessions read a project's MCP servers from `.mcp.json` in the project root, so we write one with a single entry: your server, over Streamable HTTP, at the URL you just checked with curl.
 
 ```bash
-mkdir -p .vscode
-cat > .vscode/mcp.json <<'EOF'
+cat > .mcp.json <<'EOF'
 {
-  "servers": {
+  "mcpServers": {
     "mcp-get-started": {
       "type": "http",
-      "url": "http://127.0.0.1:8765/mcp"
+      "url": "http://127.0.0.1:8765/mcp",
+      "tools": ["*"]
     }
   }
 }
 EOF
-cat .vscode/mcp.json
+cat .mcp.json
 ```
 
-`"type": "http"` covers Streamable HTTP, and the `url` includes the `/mcp` path from the pro tip above. The format is in the [VS Code MCP server docs](https://code.visualstudio.com/docs/copilot/customization/mcp-servers).
+`"type": "http"` covers Streamable HTTP, and the `url` includes the `/mcp` path from the pro tip above. The format is in the [VS Code MCP migration reference](https://code.visualstudio.com/docs/agent-customization/migrate-customizations#_migrate-mcp-servers).
 
 ### Goose
 The profile already names your server, so starting a session needs no flags:
@@ -562,9 +568,9 @@ goose is on an older protocol revision than the one you've been sending by hand,
 > Running a model locally can be a little bit slow; keep that in mind after you send a message. Also, such a small model sometimes doesn't correctly call the tool, or answers without repeating the sum. Ask again, or say "use the add tool" more insistently. If it reaches for a tool you never wrote, check that `GOOSE_PATH_ROOT` is set in the shell you started goose from. If it never reaches for a tool at all, switch to a bigger model in the collapsible; the server and the protocol are not the problem. The `▸ add mcp-get-started` line in the transcript is the one to look for: it names the tool and the extension it came from, so seeing it means the call reached your server.
 
 ### VS Code (Copilot)
-Start your server from VS Code. Open `.vscode/mcp.json` and select **Start** in the CodeLens above `mcp-get-started`, or run **MCP: List Servers** from the Command Palette (`Ctrl+Shift+P`), pick `mcp-get-started` and choose **Start Server**. The first time, VS Code asks whether you trust the server; review the entry and confirm, since declining means chat carries on without its tools.
+VS Code connects to the server once you trust the folder. Open `.mcp.json`, and the line above `mcp-get-started` says **Running**. If it says **Start**, select it.
 
-Open the Chat pane with `Ctrl+Alt+I` and switch the mode to **Agent**. Select **Configure Tools** in the chat input and check that `mcp-get-started` is listed with `add`, `shout` and `slow_shout`. Turn off every other tool set in that list, for the same reason goose's profile disables its built-in extensions: a model given a long list of tools can reach for the wrong one.
+Open the Chat pane with `Ctrl+Alt+I`, check that the session target under the input is **Copilot**, and switch the mode to **Agent**. Then run **Chat: Open Customizations** from the Command Palette (`Ctrl+Shift+P`), select **Tools**, and expand `mcp-get-started` under **Workspace**. It lists **Add**, **Shout**, and **Slow Shout**. You can turn off the other tool sets here, for the same reason goose's profile disables its built-in extensions: a model given a long list of tools can reach for the wrong one.
 
 Then paste this into the Chat pane:
 
@@ -575,7 +581,7 @@ Use the add tool to compute 20260825 + 101, then shout the phrase "protocols ove
 VS Code asks before it runs each MCP tool, and shows the tool name and its input so you can check them. Allow both calls. When the chat shows `add` and then `shout` being called, you've watched one unchanged server answer three different clients. The model's summary afterwards varies; the two tool calls are the part that matters.
 
 > [!WARNING]
-> If the model reaches for a tool you never wrote, go back to **Configure Tools** and turn it off. If it never reaches for a tool at all, check the server is running under **MCP: List Servers** and that the mode is **Agent**; the server and the protocol are not the problem.
+> If the model reaches for a tool you never wrote, go back to **Tools** in Customizations and turn it off. If it never reaches for a tool at all, check that `.mcp.json` still says **Running** above `mcp-get-started` and that the mode is **Agent**; the server and the protocol are not the problem.
 
 ## Send the work and come back for it
 
@@ -732,10 +738,10 @@ rm -rf goose/data goose/state
 ```
 
 ### VS Code (Copilot)
-Remove the workspace MCP configuration when you’re done. Stop the server first with **MCP: List Servers**, then:
+Remove the workspace MCP configuration when you’re done:
 
 ```bash
-rm -rf .vscode
+rm -f .mcp.json
 ```
 
 If you want to delete the lab code samples and instructions as well, run `rm -rf ~/zenable-labs`. Thanks for building with us!

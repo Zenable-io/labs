@@ -8,6 +8,6 @@ mkdir -p "${capture_dir}"
 capture_dir="$(cd -- "${capture_dir}" && pwd)"
 cd "${rig_dir}"
 
-for demo in step-up auth-errors cache-ttl cache-client cache-public cache-server cache-auth retry; do
+for demo in step-up auth-errors cache-ttl cache-client cache-public cache-server cache-auth retry events-poll events-push; do
   uv run --locked python -m advanced_mcp "${demo}" > "${capture_dir}/${demo}.txt"
 done

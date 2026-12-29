@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Zenable, Inc.
+# Step 1: knowing which agent is calling is enough, on both resources.
+[relay]
+access = "agent-token"
+
+[echo]
+access = "agent-token"

@@ -26,7 +26,7 @@ from jev_router.catalog import (
     build_questions,
     policy_fingerprint,
 )
-from jev_router.config import RouterSettings
+from jev_router.config import RouterSettings, name_at
 from jev_router.features import RequestFeatures, build_state
 
 LOG = logging.getLogger("jev_router.decide")
@@ -66,6 +66,7 @@ class JevClient:
     def __init__(self, settings: RouterSettings) -> None:
         self._settings = settings
         self._questions = build_questions()
+        self._model = name_at(settings.jev_base_url, settings.jev_model)
         headers = {"Content-Type": "application/json"}
         if settings.jev_api_key:
             headers["Authorization"] = f"Bearer {settings.jev_api_key}"
@@ -90,7 +91,7 @@ class JevClient:
 
     async def decide(self, features: RequestFeatures) -> Decision:
         payload = {
-            "model": self._settings.jev_model,
+            "model": self._model,
             "state": build_state(features, self._settings.state_max_chars),
             "questions": self._questions,
         }

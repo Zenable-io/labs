@@ -3,7 +3,7 @@
 
 # Hands-on with Agent Auth (AAuth)
 
-Run every party of AAuth on one machine, give two agents cryptographic identities, and watch a downstream resource learn the whole chain of who asked whom, with every hop and every token in Jaeger. Deep dives on delegation, the six access modes, and what the act claim carries.
+Run every party of AAuth on one machine, give two agents cryptographic identities, and see what each resource learns about who is calling and for whom, with every hop and every token in Jaeger. Deep dives on delegation, the six access modes, and where the record of who asked whom is kept.
 
 **[▶ Take this lab on the Zenable Learning Hub](https://www.zenable.app/learn?lab=aauth-agent-authorization&utm_source=github&utm_medium=labs_repo&utm_campaign=aauth-agent-authorization_readme)** — fully hosted sandbox environment, progress tracking, and a full-featured lab workspace.
 
@@ -24,50 +24,41 @@ _This README is only the hands-on lab. The concept walk-through (Welcome, Setup,
 
 _~12 min · Hands-on_
 
-Time to become an agent. Enrolling generates two Ed25519 keys, a stable one that is your identity across restarts and a signing one for this session, and registers the stable key with the Agent Server. A person then approves the registration, and the Agent Server issues an `agent_token` bound to your signing key.
+Time to become an agent. Enrolling makes a key pair and keeps the private half. The public half goes to the agent provider, in a request signed with the private one to prove the pair is yours. A person then says the agent is theirs, and the agent provider issues an `agent_token` that vouches for the key.
 
 ```bash
 uv run python agent.py register
 ```
 
 ```console
-POST http://127.0.0.1:8765/register -> 202
-  location: /register/pending/KrjLrfBoGTEUMvibzckiMA
-enrolment pending: approve it at http://127.0.0.1:8765/ui/portal.html then run register again
+POST https://person-server.localhost/register -> 202
+  aauth-requirement: requirement=approval
+  location: https://person-server.localhost/register/P2Q-Y-BXBxlj
+waiting for a person: approve it at https://person-server.localhost then run register again
 ```
 
-A `202`, and nothing issued yet. Registering is a request to a person, and nobody has said yes. Open the portal at http://127.0.0.1:8765/ui/portal.html, sign in with `lab`, and look under **Pending registrations**. You'll find two: `lab-agent`, which is you, and `relay`, which enrolled itself when its container started. The relay is a resource that will act as an agent later, so it needs an identity of its own.
-
-Approve both in the portal, or do the same thing from the shell. The portal's own API takes the same token:
+A `202`, and nothing issued yet. Registering is a request to a person, and nobody has said yes. Open https://person-server.localhost in Chromium, sign in as `alice` with the password `lab`, and there you are under **Waiting for you**. Approve it on the page, or from the shell:
 
 ```bash
-for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/person/registrations \
-  | jq -r '.[] | select(.status == "pending") | .id'); do
-  curl -s -X POST -H 'Authorization: Bearer lab' "http://127.0.0.1:8765/person/registrations/${id}/approve" | jq -c .
-done
+./person.sh approve
 ```
 
 ```console
-$ for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/person/registrations \
->   | jq -r '.[] | select(.status == "pending") | .id'); do
->   curl -s -X POST -H 'Authorization: Bearer lab' "http://127.0.0.1:8765/person/registrations/${id}/approve" | jq -c .
-> done
-{"agent_id":"aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example","agent_name":"relay"}
-{"agent_id":"aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example","agent_name":"lab-agent"}
+{"approved":"aauth:lab-agent@person-server.localhost"}
 ```
 
-Each approval mints an agent identifier, `aauth:<id>@<domain>`. Now finish your enrolment; the agent polls the pending registration it remembers, and this time the answer is a token:
+That's your agent's identifier: a name, and the agent provider that vouches for it. Now finish your enrolment. The agent goes back to the `location` it was given, and this time the answer is a token:
 
 ```bash
 uv run python agent.py register  # the same command; the approval is in now
 ```
 
 ```console
-GET http://127.0.0.1:8765/register/pending/KrjLrfBoGTEUMvibzckiMA -> 200
-enrolled as aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
+GET https://person-server.localhost/register/P2Q-Y-BXBxlj -> 200
+enrolled as aauth:lab-agent@person-server.localhost
 ```
 
-Read what the Agent Server said about you:
+Read what the agent provider said about you:
 
 ```bash
 uv run python agent.py whoami
@@ -75,26 +66,27 @@ uv run python agent.py whoami
 
 ```console
 {
-  "iss": "http://127.0.0.1:8765",
-  "sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example",
+  "iss": "https://person-server.localhost",
+  "sub": "aauth:lab-agent@person-server.localhost",
   "dwk": "aauth-agent.json",
-  "jti": "893f8486-8b01-42b7-9904-bd5516f06367",
+  "jti": "b7bf6e05-cc2e-456b-accd-f399e4475516",
+  "iat": 1798167774,
+  "exp": 1798254174,
   "cnf": {
     "jwk": {
+      "alg": "Ed25519",
       "kty": "OKP",
       "crv": "Ed25519",
-      "x": "DlHSUADR7EXfbmi5f4IhzYUecwC5v7ecu80FeUK4ILY"
+      "x": "NIddIgziudu3BUkGfOGb1O_2CZVYzjBpGkEfbNd9XBQ"
     }
   },
-  "iat": 1791210567,
-  "exp": 1791296967,
-  "ps": "http://127.0.0.1:8765"
+  "ps": "https://person-server.localhost"
 }
 ```
 
-That's your `agent_token`, decoded. `sub` is who you are, `cnf.jwk` is the public half of the key you sign with, and `ps` names the Person Server that speaks for the person you work for. A resource that trusts this Agent Server can verify your signature with nothing more than `iss` and the key the token vouches for. Your identifier shows up in the portal under **Active agents** too.
+That's your `agent_token`, decoded. `sub` is who you are, `cnf.jwk` is the public half of the key you sign with, and `ps` names the Person Server that speaks for the person you work for. A resource that trusts this agent provider can check your signature with nothing more than this token and the keys the provider publishes at `iss`.
 
-Success! Your private keys are in `~/.aauth-lab/`, outside the lab directory, so nothing private rides along if the directory gets copied.
+Success! Your private key is in `~/.aauth-lab/`, outside the lab directory, so nothing private rides along if the directory gets copied.
 
 > [!TIP]
 > Compare this with an API key. A key has to be *given* to the resource, which means the resource can now impersonate you to anyone else who accepts that key. Your public key can be handed to the world, and only you can still sign.
@@ -106,53 +98,54 @@ _~12 min · Hands-on_
 This is the simplest AAuth exchange there is: one request, one response, no person, and no consent. Knock on the relay first without an identity, so you can see what it says to a stranger:
 
 ```bash
-curl --silent --show-error --include http://127.0.0.1:3000/relay
+curl --silent --show-error --include --cacert certs/cert.pem https://relay.localhost/relay
 ```
 
 ```console
-HTTP/1.1 401 Unauthorized
-www-authenticate: AAuth
-content-type: application/json
-aauth-requirement: requirement=auth-token
+HTTP/2 401
+date: Fri, 25 Dec 2026 03:02:54 GMT
+server: uvicorn
+aauth-requirement: requirement=agent-token
 signature-error: error=invalid_signature
-accept-signature: sig2=("@method" "@authority" "@path");sigkey=uri
 content-length: 29
-date: Mon, 05 Oct 2026 14:29:40 GMT
+content-type: application/json
 
-{"error":"missing_signature"}
+{"error":"invalid_signature"}
 ```
 
-No login page, no API key form, no "register your application". Look at `accept-signature`: the refusal names the components it wants covered, so a caller who has never seen this service before still knows what to sign.
+No login page, no API key form, no "register your application". `aauth-requirement` names the one thing that's missing, an agent token, so a caller who has never seen this service before still knows what to bring.
 
 Now call as yourself:
 
 ```bash
-uv run python agent.py call http://127.0.0.1:3000/relay
+uv run python agent.py call https://relay.localhost/relay
 ```
 
 ```console
-GET http://127.0.0.1:3000/relay -> 200
+GET https://relay.localhost/relay -> 200
 {
   "relay_saw": {
+    "x-aauth-agent": "aauth:lab-agent@person-server.localhost",
+    "x-aauth-key": "UXOlgmqgMA2GqTbNUUa2_RrREixd-DpQRryH26qZ-rE",
     "x-aauth-level": "identified",
-    "x-aauth-agent-server": "http://127.0.0.1:8765",
-    "x-aauth-delegate": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example",
-    "x-aauth-jkt": "d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA"
+    "x-aauth-person": "none",
+    "x-aauth-scope": "none"
   },
-  "downstream_status": 200,
-  "downstream_saw": {
+  "echo_saw": {
+    "x-aauth-agent": "aauth:relay@relay.localhost",
+    "x-aauth-key": "GEtjmIrikNbtab7ebYe_0GGHe2Y8EIQERhGrnTUq_AU",
     "x-aauth-level": "identified",
-    "x-aauth-agent-server": "http://127.0.0.1:8765",
-    "x-aauth-delegate": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "x-aauth-jkt": "npmDw-d3UEan0TmYGztD1-K3rOCc80jJgyYstpQIt1k"
-  },
-  "downstream_act": null
+    "x-aauth-person": "none",
+    "x-aauth-scope": "none"
+  }
 }
 ```
 
-The relay answers with two views. `relay_saw` is what the gateway stamped on your request after `aauth-service` verified it: level `identified`, and `x-aauth-delegate` is your agent identifier. The relay then called `echo` as itself, and `downstream_saw` is what echo got: level `identified` again, but the delegate is the *relay's* identifier. Echo has no idea you exist. `downstream_act` is empty because nothing in identity-based mode carries a chain.
+The relay answers with two views. `relay_saw` is what the gateway put on your request once `aauth-service` had verified it: level `identified`, and `x-aauth-agent` is you. The relay then called `echo` as itself, and `echo_saw` is what echo got: level `identified` again, but this time the agent is the relay.
 
-Hold onto that gap. It's the whole reason the `act` claim exists, and the next hands-on section closes it.
+Look at the relay's identifier, `aauth:relay@relay.localhost`. Nobody approved that one. A resource that calls other resources is its own agent provider, so the relay publishes its key at its own address and vouches for itself.
+
+Echo has no idea you exist, and as far as AAuth goes, nothing ties the relay's call to yours. Hold onto that gap, because the next hands-on section closes it.
 
 Now the trace. Every service in the stack exports to Jaeger, and `trace.sh` prints the newest trace your agent started, one line per hop with any AAuth claims that hop put on its span:
 
@@ -161,23 +154,19 @@ Now the trace. Every service in the stack exports to Jaeger, and `trace.sh` prin
 ```
 
 ```console
-agent         agent call http://127.0.0.1:3000/relay
-                aauth.agent.iss = http://127.0.0.1:8765
-                aauth.agent.sub = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-agent         GET                                     200
-agentgateway  GET /*                                  200
-relay         GET /relay                              200
-                aauth.inbound.iss = http://127.0.0.1:8765
-                aauth.inbound.sub = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                x-aauth-agent-server = http://127.0.0.1:8765
-                x-aauth-delegate = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                x-aauth-jkt = d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA
-                x-aauth-level = identified
-relay         GET                                     200
-agentgateway  GET /*                                  200
+agent         agent call https://relay.localhost/relay
+                aauth.agent.iss = https://person-server.localhost
+                aauth.agent.sub = aauth:lab-agent@person-server.localhost
+agent         GET https://relay.localhost/relay                   200
+agentgateway  GET /relay on relay.localhost                       200
+relay         GET /relay                                          200
+                aauth.inbound.iss = https://person-server.localhost
+                aauth.inbound.sub = aauth:lab-agent@person-server.localhost
+relay         GET https://echo.localhost/echo                     200
+agentgateway  GET /echo on echo.localhost                         200
 ```
 
-One trace, four services. Your agent's root span carries the claims of the token it signed with. The gateway's span is the request as the resource saw it. The relay's span carries the headers it was handed, and then its own outbound hop and the gateway again for echo. The `traceparent` header your agent sent is what stitched them together: each service picked it up, added its spans, and passed it on.
+One trace, three services. Your agent's root span carries the claims of the token it signed with. The gateway's line is the check in front of the relay. The relay's span carries the token it was shown, and after it comes the relay's own call and the gateway again, in front of echo. The `traceparent` header your agent sent is what stitched them together: each service picked it up, added its spans, and passed it on.
 
 <details>
 <summary>What's a span?</summary>
@@ -186,74 +175,78 @@ A span is a single timed piece of work. It has a name, a start and end time, a s
 
 </details>
 
-Open Chromium from the sandbox desktop and go to **http://127.0.0.1:16686**. Pick `agent` in the Service dropdown and hit Find Traces. Click the newest one and you'll see the same tree as a timeline, with each service in its own colour. Click a span to see the attributes `trace.sh` printed. Keep that tab open; from here on, every step ends there.
+Open Chromium from the sandbox desktop and go to **http://127.0.0.1:16686**. Pick `agent` in the Service dropdown and hit Find Traces. Click the newest one and you'll see the same tree as a timeline, with each service in its own colour. Click a span to see the attributes `trace.sh` printed. Keep that tab open, because we'll be back.
 
-## The act Claim
+## Acting for a Person
 
 _~16 min · Hands-on_
 
-Now switch both resources to the three-party flow. The second config tells `aauth-service` that an agent token is no longer enough: a request has to carry an `auth_token` from the Person Server. The service reads its config once at start, so restart it:
+Now let's say that knowing the agent isn't enough. In the second file, both resources want an `auth_token`: a person's authority, for one scope. `aauth-service` reads the file for every request, so copying it into place is all it takes:
 
 ```bash
-cp 02-auth-token.yaml aauth-config.yaml
-docker compose restart aauth-service
-docker compose up -d --wait aauth-service
+cp access/02-auth-token.toml access/current.toml
+uv run python agent.py call https://relay.localhost/relay
 ```
 
 ```console
-$ cp 02-auth-token.yaml aauth-config.yaml
-$ docker compose restart aauth-service
-$ docker compose up -d --wait aauth-service
-```
-
-Call the relay again:
-
-```bash
-uv run python agent.py call http://127.0.0.1:3000/relay
-```
-
-```console
-GET http://127.0.0.1:3000/relay -> 401
-  aauth-requirement: requirement=auth-token, resource-token="eyJ0eXAiOiJhYS1yZXNvdXJjZStqd3QiLCJhbGciOiJFZERTQSIsImtp...
-  www-authenticate: AAuth
-POST http://127.0.0.1:8765/token -> 200
-auth token issued by http://127.0.0.1:8765 for http://127.0.0.1:3000: agent=aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example act={"sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"}
-GET http://127.0.0.1:3000/relay -> 200
+GET https://relay.localhost/relay -> 401
+  aauth-requirement: requirement=person-token
+POST https://person-server.localhost/person -> 200
+  person token for https://relay.localhost: sub=4ccc25068aa85bd1
+GET https://relay.localhost/relay -> 401
+  aauth-requirement: requirement=auth-token; resource-token="eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoidG1HSDFCSFdaRHJrUGZ6Tjhm...
+POST https://person-server.localhost/token -> 200
+  auth token for https://relay.localhost: sub=4ccc25068aa85bd1 scope=relay:read
+GET https://relay.localhost/relay -> 200
 {
   "relay_saw": {
-    "x-aauth-scope": "relay:read",
-    "x-aauth-jkt": "d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA",
+    "x-aauth-agent": "none",
+    "x-aauth-key": "UXOlgmqgMA2GqTbNUUa2_RrREixd-DpQRryH26qZ-rE",
     "x-aauth-level": "authorized",
-    "x-aauth-agent-server": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example",
-    "x-aauth-delegate": "user"
+    "x-aauth-person": "4ccc25068aa85bd1",
+    "x-aauth-scope": "relay:read"
   },
-  "downstream_status": 200,
-  "downstream_saw": {
-    "x-aauth-jkt": "npmDw-d3UEan0TmYGztD1-K3rOCc80jJgyYstpQIt1k",
+  "echo_saw": {
+    "x-aauth-agent": "none",
+    "x-aauth-key": "GEtjmIrikNbtab7ebYe_0GGHe2Y8EIQERhGrnTUq_AU",
     "x-aauth-level": "authorized",
-    "x-aauth-agent-server": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "x-aauth-delegate": "user",
+    "x-aauth-person": "10b142a3e1acec1c",
     "x-aauth-scope": "echo:read"
-  },
-  "downstream_act": {
-    "sub": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "act": {
-      "sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"
-    }
   }
 }
-delegation chain, outermost first:
-  aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example
-    aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
 ```
 
-Three things happened on your side, and the same three again on the relay's side. Read yours first:
+Five requests instead of one. Each refusal told your agent what to fetch next:
 
-1. **The 401.** Your agent-token call came back refused, carrying a `resource_token`. The relay just told you, in a signed object, exactly what decision it needs and who should make it: its `aud` is the Person Server.
-2. **The exchange.** Your agent posted that token to the Person Server. The response is an `auth_token` for `http://127.0.0.1:3000`, with `agent` set to you and `act` set to `{"sub": you}`. For a direct call, the actor is the agent that asked.
-3. **The retry.** The same request, now signed with the `auth_token`, and the level is `authorized`. `x-aauth-delegate` is `user`, the person this Person Server speaks for, and `x-aauth-scope` is what the token grants.
+1. **The relay wants to know the person.** `requirement=person-token` sends your agent to the Person Server, which answers with a `person_token` that only the relay can use.
+2. **The relay wants a decision.** It knows the person now, so it describes the access it needs approved in a signed `resource_token`, and hands that back with the second 401.
+3. **The Person Server decides.** Your agent sends it the `resource_token`, along with the `person_token` it had just shown. This Person Server lets agents read without asking Alice, so an `auth_token` with the scope `relay:read` comes straight back.
+4. **The same request again**, signed with the `auth_token`, and the level is `authorized`.
 
-Then the relay did the same dance with echo, and this is the part to look at. When echo refused the relay, the relay took echo's `resource_token` to the Person Server together with the `auth_token` *it had been called with*, as an upstream token. The Person Server verified both, and the auth token it issued for echo carries `act` nested one level deep: the relay, and inside it, you. `downstream_act` is that claim, and the chain printed under it is what echo can now read: a request from the relay, on your behalf, for the person.
+Then the relay went through the same steps with echo, and this is the part to look at. It signed with its own key, and at the Person Server it also showed the `auth_token` *you* had called it with. That's the upstream token, and it's the relay's proof that it's working for someone. What came back is for echo, bound to the relay's key, and still for Alice.
+
+Now compare the two views. `x-aauth-person` is different in each, even though both calls are for Alice: every resource gets its own identifier for a person, so two resources can't compare notes. And `x-aauth-agent` is `none` in both. Once a request carries a person's authority, the resource isn't told which agent brought it. Echo knows it's serving somebody's agent, with that person's approval, and nothing about you.
+
+So who does know? Ask the Person Server for its record of every token it gave out:
+
+```bash
+./person.sh log
+```
+
+```console
+person_token for https://relay.localhost
+    aauth:lab-agent@person-server.localhost
+auth_token for https://relay.localhost, relay:read
+    aauth:lab-agent@person-server.localhost
+person_token for https://echo.localhost
+    aauth:lab-agent@person-server.localhost -> aauth:relay@relay.localhost
+auth_token for https://echo.localhost, echo:read
+    aauth:lab-agent@person-server.localhost -> aauth:relay@relay.localhost
+```
+
+There's the chain. The last two tokens went to the relay, on your agent's call. The same record is at https://person-server.localhost, under **Tokens issued**.
+
+The draft sums up the split in one line: "the resource enforces, the person server attributes". It wasn't always like this. Earlier drafts wrote the chain into the token itself, in a claim called `act`, so echo could read your agent's name from two hops away. It was taken out because echo couldn't do anything with that name, and it told echo about Alice's tools for no reason.
 
 Now the trace:
 
@@ -262,171 +255,140 @@ Now the trace:
 ```
 
 ```console
-agent         agent call http://127.0.0.1:3000/relay
-                aauth.agent.iss = http://127.0.0.1:8765
-                aauth.agent.sub = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                aauth.auth.act = {"sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"}
-                aauth.auth.agent = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                aauth.auth.aud = http://127.0.0.1:3000
-                aauth.auth.iss = http://127.0.0.1:8765
+agent         agent call https://relay.localhost/relay
+                aauth.agent.iss = https://person-server.localhost
+                aauth.agent.sub = aauth:lab-agent@person-server.localhost
+                aauth.auth.aud = https://relay.localhost
+                aauth.auth.iss = https://person-server.localhost
                 aauth.auth.scope = relay:read
-                aauth.auth.sub = user
-agent         GET                                     401
-agentgateway  GET /*                                  401
-agent         GET                                     200
-person-server GET /.well-known/aauth-person.json      200
-agent         POST                                    200
-person-server POST /token                             200
-agent         GET                                     200
-agentgateway  GET /*                                  200
-relay         GET /relay                              200
-                aauth.downstream.act = {"sub": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example", "act": {"sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"}}
-                aauth.downstream.agent = aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example
-                aauth.downstream.aud = http://127.0.0.1:3001
-                aauth.downstream.iss = http://127.0.0.1:8765
-                aauth.downstream.scope = echo:read
-                aauth.downstream.sub = user
-                aauth.inbound.act = {"sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"}
-                aauth.inbound.agent = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                aauth.inbound.aud = http://127.0.0.1:3000
-                aauth.inbound.iss = http://127.0.0.1:8765
+                aauth.auth.sub = 4ccc25068aa85bd1
+                aauth.person.aud = https://relay.localhost
+                aauth.person.iss = https://person-server.localhost
+                aauth.person.sub = 4ccc25068aa85bd1
+agent         GET https://relay.localhost/relay                   401
+agentgateway  GET /relay on relay.localhost                       401
+agent         POST https://person-server.localhost/person         200
+person-server POST /person                                        200
+                aauth.chain = aauth:lab-agent@person-server.localhost
+agent         GET https://relay.localhost/relay                   401
+agentgateway  GET /relay on relay.localhost                       401
+agent         POST https://person-server.localhost/token          200
+person-server POST /token                                         200
+                aauth.chain = aauth:lab-agent@person-server.localhost
+agent         GET https://relay.localhost/relay                   200
+agentgateway  GET /relay on relay.localhost                       200
+relay         GET /relay                                          200
+                aauth.downstream.auth.aud = https://echo.localhost
+                aauth.downstream.auth.iss = https://person-server.localhost
+                aauth.downstream.auth.scope = echo:read
+                aauth.downstream.auth.sub = 10b142a3e1acec1c
+                aauth.downstream.person.aud = https://echo.localhost
+                aauth.downstream.person.iss = https://person-server.localhost
+                aauth.downstream.person.sub = 10b142a3e1acec1c
+                aauth.inbound.aud = https://relay.localhost
+                aauth.inbound.iss = https://person-server.localhost
                 aauth.inbound.scope = relay:read
-                aauth.inbound.sub = user
-                x-aauth-agent-server = aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
-                x-aauth-delegate = user
-                x-aauth-jkt = d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA
-                x-aauth-level = authorized
-                x-aauth-scope = relay:read
-relay         GET                                     401
-agentgateway  GET /*                                  401
-relay         GET                                     200
-person-server GET /.well-known/aauth-person.json      200
-relay         POST                                    200
-person-server POST /token                             200
-relay         GET                                     200
-agentgateway  GET /*                                  200
+                aauth.inbound.sub = 4ccc25068aa85bd1
+relay         GET https://echo.localhost/echo                     401
+agentgateway  GET /echo on echo.localhost                         401
+relay         POST https://person-server.localhost/person         200
+person-server POST /person                                        200
+                aauth.chain = aauth:lab-agent@person-server.localhost -> aauth:relay@relay.localhost
+relay         GET https://echo.localhost/echo                     401
+agentgateway  GET /echo on echo.localhost                         401
+relay         POST https://person-server.localhost/token          200
+person-server POST /token                                         200
+                aauth.chain = aauth:lab-agent@person-server.localhost -> aauth:relay@relay.localhost
+relay         GET https://echo.localhost/echo                     200
+agentgateway  GET /echo on echo.localhost                         200
 ```
 
-This is the picture the lab is about. Eighteen hops across four services, in one trace, and the tokens on the spans that held them. Follow `act` down the page: on your root span it names you. On the relay's span, `aauth.inbound.act` is that same token as the relay received it, and `aauth.downstream.act` is the token the relay obtained, with your `act` nested inside its own. Open the same trace in the Jaeger tab and click the relay's `GET /relay` span: those attributes are there, and the Person Server's `POST /token` spans sit on the timeline exactly where each exchange happened.
+This is the picture the lab is about: one command, four services, and every token's claims on the span that held it. Follow `aauth.chain` down the page. Under your two calls to the Person Server it's one name, and under the relay's two calls it's both. Open the same trace in the Jaeger tab and click the Person Server's last `POST /token` span to see it there.
 
-**Question**: the relay held your `auth_token` and could have signed its request to echo with it directly, skipping the Person Server. Why does the protocol make it exchange instead?
+**Question**: the relay held your `auth_token` and could have signed its request to echo with it directly, skipping the Person Server. Why does the protocol make it ask for its own?
 
 <details>
 <summary>Answer</summary>
 
-Because your `auth_token` is bound to *your* key. Its `cnf.jwk` is the public half of the key you sign with, and `aud` is the relay. Echo would refuse it twice over: the audience is wrong, and the relay can't produce a signature that matches the confirmation key.
+Because your `auth_token` is bound to *your* key, and to one resource. Its `cnf.jwk` is the public half of the key you sign with, and `aud` is the relay. Echo would refuse it twice over: the audience is wrong, and the relay can't produce a signature that matches the key.
 
-The exchange is what lets the relay act as itself while still carrying the fact that it acts for you. It signs with its own key, the token names it in `agent` and `act.sub`, and your identity rides inside `act.act`. Nobody along the way needed your private key, and echo can still see the whole chain.
+Asking is also what puts the relay in the record. It signs with its own key, the Person Server checks the token it was called with, and the answer is a new token for this one hop. Nobody along the way needed your private key, and the Person Server got to say no.
 
 </details>
 
 > [!WARNING]
-> A nested `act` records who asked. It says nothing about whether what they asked for was in scope. Containment across hops, showing that each hop stayed inside the original grant, is still an open design question in the draft.
+> The record says who asked. It doesn't limit what they ask for. The draft says plainly that what the relay is granted at echo need not be part of what you were granted at the relay, so keeping a chain from widening is up to the Person Server's own rules.
 
 ## Consent
 
 _~12 min · Hands-on_
 
-So far the Person Server has said yes on its own. The third config adds `require:user` to the relay's resource token, which tells the Person Server to ask its person before issuing. Echo keeps its autonomous config, so the relay's chained exchange needs no second approval.
-
-Switch, and forget the auth tokens your agent is holding, because a token issued under the old config is still a valid token until it expires:
+So far the Person Server has said yes on its own, because both resources asked for a scope that only reads. In the third file the relay asks for `relay:write` instead, and this Person Server takes anything beyond reading to Alice. Echo still asks for `echo:read`:
 
 ```bash
-cp 03-consent.yaml aauth-config.yaml
-docker compose restart aauth-service
-docker compose up -d --wait aauth-service
-uv run python agent.py forget
-uv run python agent.py call http://127.0.0.1:3000/relay
+cp access/03-consent.toml access/current.toml
+uv run python agent.py call https://relay.localhost/relay
 ```
 
 ```console
-$ cp 03-consent.yaml aauth-config.yaml
-$ docker compose restart aauth-service
-$ docker compose up -d --wait aauth-service
-$ uv run python agent.py forget
-auth tokens forgotten
-$ uv run python agent.py call http://127.0.0.1:3000/relay
-GET http://127.0.0.1:3000/relay -> 401
-  aauth-requirement: requirement=auth-token, resource-token="eyJ0eXAiOiJhYS1yZXNvdXJjZStqd3QiLCJhbGciOiJFZERTQSIsImtp...
-  www-authenticate: AAuth
-POST http://127.0.0.1:8765/token -> 202
-  aauth-requirement: requirement=interaction; url="http://127.0.0.1:8765/ui/consent.html"; code="pP1UYL75onbl8uYe2ZwY...
-  location: http://127.0.0.1:8765/pending/ju_KTUvATxS2pfy
-a person has to approve this: open http://127.0.0.1:8765/ui/consent.html?code=pP1UYL75onbl8uYe2ZwY4A then run call again
+GET https://relay.localhost/relay -> 401
+  aauth-requirement: requirement=auth-token; resource-token="eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoidG1HSDFCSFdaRHJrUGZ6Tjhm...
+POST https://person-server.localhost/token -> 202
+  aauth-requirement: requirement=interaction; url="https://person-server.localhost/interaction"; code="YKQ80Z2A"
+  location: https://person-server.localhost/pending/q6ilfDrKUlL2
+waiting for a person: open https://person-server.localhost/interaction?code=YKQ80Z2A then run call again
 ```
 
-The exchange came back `202` instead of `200`. The Person Server has a pending decision, a `location` to poll, and an `AAuth-Requirement` that says what has to happen first: a person opens that URL. This is the only human step in the entire protocol.
+Your agent showed the token it already had, and the relay asked for more. The Person Server answered `202` instead of `200`: there's a `location` to come back to, and an `aauth-requirement` that says what has to happen first, which is a person opening that address.
 
-Open the consent link from the output in Chromium. The page names the agent asking, the resource it wants, and the scope. Approve it. The same decision is one API call, which is what the next block does; run it if you'd rather stay in the shell:
+Open the link from the output in Chromium. The page names the agent, the scope, and the resource. Approve it there, or from the shell:
 
 ```bash
-for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/admin/pending \
-  | jq -r '.[] | select(.kind == "token" and .status != "resolved") | .pending_id'); do
-  curl -s -X POST -H 'Content-Type: application/json' -d '{"approved": true}' \
-    "http://127.0.0.1:8765/consent/${id}/decision"; echo " approved ${id}"
-done
+./person.sh approve
 ```
 
 ```console
-$ for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/admin/pending \
->   | jq -r '.[] | select(.kind == "token" and .status != "resolved") | .pending_id'); do
->   curl -s -X POST -H 'Content-Type: application/json' -d '{"approved": true}' \
->     "http://127.0.0.1:8765/consent/${id}/decision"; echo " approved ${id}"
-> done
-{} approved ju_KTUvATxS2pfy
+{"approved":"aauth:lab-agent@person-server.localhost"}
 ```
 
-Then call again. The agent remembers the pending exchange and polls it instead of starting over:
+Then call again. The agent remembers where to come back to, and collects the answer instead of starting over:
 
 ```bash
-uv run python agent.py call http://127.0.0.1:3000/relay
+uv run python agent.py call https://relay.localhost/relay
 ```
 
 ```console
-GET http://127.0.0.1:3000/relay -> 401
-  aauth-requirement: requirement=auth-token, resource-token="eyJ0eXAiOiJhYS1yZXNvdXJjZStqd3QiLCJhbGciOiJFZERTQSIsImtp...
-  www-authenticate: AAuth
-GET http://127.0.0.1:8765/pending/ju_KTUvATxS2pfy -> 200
-auth token issued by http://127.0.0.1:8765 for http://127.0.0.1:3000: agent=aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example act={"sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"}
-GET http://127.0.0.1:3000/relay -> 200
+GET https://person-server.localhost/pending/q6ilfDrKUlL2 -> 200
+  auth token for https://relay.localhost: sub=4ccc25068aa85bd1 scope=relay:write
+GET https://relay.localhost/relay -> 200
 {
   "relay_saw": {
-    "x-aauth-jkt": "d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA",
+    "x-aauth-agent": "none",
+    "x-aauth-key": "UXOlgmqgMA2GqTbNUUa2_RrREixd-DpQRryH26qZ-rE",
     "x-aauth-level": "authorized",
-    "x-aauth-agent-server": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example",
-    "x-aauth-delegate": "user",
-    "x-aauth-scope": "relay:read require:user"
+    "x-aauth-person": "4ccc25068aa85bd1",
+    "x-aauth-scope": "relay:write"
   },
-  "downstream_status": 200,
-  "downstream_saw": {
+  "echo_saw": {
+    "x-aauth-agent": "none",
+    "x-aauth-key": "GEtjmIrikNbtab7ebYe_0GGHe2Y8EIQERhGrnTUq_AU",
     "x-aauth-level": "authorized",
-    "x-aauth-agent-server": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "x-aauth-delegate": "user",
-    "x-aauth-scope": "echo:read",
-    "x-aauth-jkt": "npmDw-d3UEan0TmYGztD1-K3rOCc80jJgyYstpQIt1k"
-  },
-  "downstream_act": {
-    "sub": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "act": {
-      "sub": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example"
-    }
+    "x-aauth-person": "10b142a3e1acec1c",
+    "x-aauth-scope": "echo:read"
   }
 }
-delegation chain, outermost first:
-  aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example
-    aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example
 ```
 
-The `200` on the poll is the moment authorization was created; everything before it was negotiation. The scope now carries `require:user`, the relay's exchange went through without a second question, and the chain echo sees is the same two agents as before. In Jaeger this trace has a gap in the middle, between the `POST /token` that answered `202` and the poll that answered `200`, and the gap is exactly how long the person took.
+The first line is the moment Alice's yes turned into a token. The scope is `relay:write` now, and the relay's own call to echo went through without a second question, because echo still only asks to read.
 
-**Question**: the resource just received a person's identity, `user`, and a scope. It has never met that person, and it never asked them for anything. Why is it willing to believe the token?
+**Question**: the resource just received an identifier for a person and a scope. It has never met that person, and it never asked them for anything. Why is it willing to believe the token?
 
 <details>
 <summary>Answer</summary>
 
 Because the agent didn't assert any of it. The Person Server did, and it signed the token that carries it.
 
-The resource pins the Person Server it trusts in its config, fetches that server's JWKS, and verifies the signature over those claims. So the question the resource actually answered is "do I trust this Person Server", which is a decision it makes once, about one issuer, rather than per request about an agent it has never seen.
+The resource lists the Person Server it trusts, fetches that server's keys, and verifies the signature over those claims. So the question the resource actually answered is "do I trust this Person Server", which is a decision it makes once, about one issuer, rather than per request about an agent it has never seen.
 
 Compare that to an API key with a `user_id` field in the request body. Any agent can claim to be acting for anyone. Forging a Person Server's signature is a different problem entirely.
 
@@ -436,58 +398,33 @@ Compare that to an API key with a `user_id` field in the request body. Any agent
 
 _~12 min · Hands-on_
 
-Auth code that has only ever been tested with a good token is untested code. Each of these should fail, and the interesting part of each one is the *reason* it fails, or the one case where it doesn't.
+Auth code that has only ever been tested with a good token is untested code. Each of these looks like it should fail, and the interesting part is the *reason* it does, or doesn't.
 
-**1. The replayed signature.** `sign` prints the headers of one signed request, so you can send it by hand with `curl`, outside the agent. Send it twice:
-
-```bash
-uv run python agent.py sign http://127.0.0.1:3001/echo > /tmp/signed-request
-curl --silent --output /dev/null --write-out '%{http_code}\n' -H @/tmp/signed-request http://127.0.0.1:3001/echo
-curl --silent --output /dev/null --write-out '%{http_code}\n' -H @/tmp/signed-request http://127.0.0.1:3001/echo
-```
-
-```console
-$ uv run python agent.py sign http://127.0.0.1:3001/echo > /tmp/signed-request
-$ curl --silent --output /dev/null --write-out '%{http_code}\n' -H @/tmp/signed-request http://127.0.0.1:3001/echo
-401
-$ curl --silent --output /dev/null --write-out '%{http_code}\n' -H @/tmp/signed-request http://127.0.0.1:3001/echo
-401
-```
-
-Both refused, and before you read that as replay protection, look at why: echo is still in three-party mode, and this request carries your agent token, which isn't enough any more. The replay question is about the signature, so ask it where a signature is enough. Put the resources back in identity mode for a moment:
+**1. The replayed signature.** Put the resources back in identity mode, where a signature and an agent token are all it takes. `sign` prints the headers of one signed request, so you can send it by hand with `curl`, outside the agent. Send it twice:
 
 ```bash
-cp 01-identity.yaml aauth-config.yaml
-docker compose restart aauth-service
-docker compose up -d --wait aauth-service
-uv run python agent.py sign http://127.0.0.1:3001/echo > /tmp/signed-request
+cp access/01-identity.toml access/current.toml
+uv run python agent.py sign https://echo.localhost/echo > /tmp/signed-request
 for attempt in first second; do
-  curl --silent --output /dev/null --write-out "${attempt}: %{http_code}\n" -H @/tmp/signed-request http://127.0.0.1:3001/echo
+  curl --silent --output /dev/null --write-out "${attempt}: %{http_code}\n" --cacert certs/cert.pem -H @/tmp/signed-request https://echo.localhost/echo
 done
 ```
 
 ```console
-$ cp 01-identity.yaml aauth-config.yaml
-$ docker compose restart aauth-service
-$ docker compose up -d --wait aauth-service
-$ uv run python agent.py sign http://127.0.0.1:3001/echo > /tmp/signed-request
-$ for attempt in first second; do
->   curl --silent --output /dev/null --write-out "${attempt}: %{http_code}\n" -H @/tmp/signed-request http://127.0.0.1:3001/echo
-> done
 first: 200
 second: 200
 ```
 
 Accepted twice. This resource checks the `created` timestamp against a sixty-second window and keeps no record of what it has seen, so a byte-for-byte replay inside the window is a valid request. That is the checkpoint answer from the deep dive playing out for real. Whether a verifier keeps a seen-list is its own decision, and it's one to ask about before you put a signature-verifying proxy in front of anything that changes state.
 
-**2. The signature aimed at the wrong target.** Take the same flags and send them to a different path on the same host:
+**2. The signature aimed at the wrong target.** Take the same headers and send them to a different path on the same host:
 
 ```bash
-curl --silent --include -H @/tmp/signed-request http://127.0.0.1:3001/not-echo | grep -i 'HTTP/\|error'
+curl --silent --include --cacert certs/cert.pem -H @/tmp/signed-request https://echo.localhost/not-echo | grep -i 'HTTP/\|error'
 ```
 
 ```console
-HTTP/1.1 401 Unauthorized
+HTTP/2 401
 signature-error: error=invalid_signature
 {"error":"invalid_signature"}
 ```
@@ -498,63 +435,67 @@ Refused. `@path` is inside the signature base, so the proof doesn't transfer eve
 
 ```bash
 sleep 61
-curl --silent --include -H @/tmp/signed-request http://127.0.0.1:3001/echo | grep -i 'HTTP/\|error\|date'
+curl --silent --include --cacert certs/cert.pem -H @/tmp/signed-request https://echo.localhost/echo | grep -i 'HTTP/\|error\|date'
 ```
 
 ```console
-$ sleep 61
-$ curl --silent --include -H @/tmp/signed-request http://127.0.0.1:3001/echo | grep -i 'HTTP/\|error\|date'
-HTTP/1.1 401 Unauthorized
+HTTP/2 401
+date: Fri, 25 Dec 2026 03:04:06 GMT
 signature-error: error=invalid_signature
-date: Mon, 05 Oct 2026 14:32:20 GMT
 {"error":"invalid_signature"}
 ```
 
 Refused, for the reason the deep dive promised: `created` is now outside the window.
 
-**4. The revoked agent.** Revoke the relay's binding at the Person Server, in the portal under **Active agents**, or from the shell, then call the relay again:
+**4. The revoked agent.** Suppose Alice wants your agent to stop. Revoke it on the page, under **Your agents**, or from the shell, then call the relay again:
 
 ```bash
-for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/person/bindings \
-  | jq -r '.[] | select(.agent_name == "relay") | .agent_id'); do
-  curl -s -X POST -H 'Authorization: Bearer lab' "http://127.0.0.1:8765/person/bindings/${id}/revoke"; echo " revoked ${id}"
-done
-uv run python agent.py call http://127.0.0.1:3000/relay
+./person.sh revoke lab-agent
+uv run python agent.py call https://relay.localhost/relay
 ```
 
 ```console
-$ for id in $(curl -s -H 'Authorization: Bearer lab' http://127.0.0.1:8765/person/bindings \
->   | jq -r '.[] | select(.agent_name == "relay") | .agent_id'); do
->   curl -s -X POST -H 'Authorization: Bearer lab' "http://127.0.0.1:8765/person/bindings/${id}/revoke"; echo " revoked ${id}"
-> done
- revoked aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example
-$ uv run python agent.py call http://127.0.0.1:3000/relay
-GET http://127.0.0.1:3000/relay -> 401
-  aauth-requirement: requirement=auth-token
-  signature-error: error=invalid_jwt
-  www-authenticate: AAuth
-GET http://127.0.0.1:3000/relay -> 200
+{"revoked":"aauth:lab-agent@person-server.localhost"}
+GET https://relay.localhost/relay -> 401
+  aauth-requirement: requirement=agent-token
+GET https://relay.localhost/relay -> 200
 {
   "relay_saw": {
+    "x-aauth-agent": "aauth:lab-agent@person-server.localhost",
+    "x-aauth-key": "UXOlgmqgMA2GqTbNUUa2_RrREixd-DpQRryH26qZ-rE",
     "x-aauth-level": "identified",
-    "x-aauth-agent-server": "http://127.0.0.1:8765",
-    "x-aauth-delegate": "aauth:1b02fcec-e207-4422-9d5c-5777f66d2bab@agent-server.example",
-    "x-aauth-jkt": "d7gaqeSGDcoeGI0ZKd3ZBrCqMZpaQjFq8yv0ynp7AwA"
+    "x-aauth-person": "none",
+    "x-aauth-scope": "none"
   },
-  "downstream_status": 200,
-  "downstream_saw": {
+  "echo_saw": {
+    "x-aauth-agent": "aauth:relay@relay.localhost",
+    "x-aauth-key": "GEtjmIrikNbtab7ebYe_0GGHe2Y8EIQERhGrnTUq_AU",
     "x-aauth-level": "identified",
-    "x-aauth-agent-server": "http://127.0.0.1:8765",
-    "x-aauth-delegate": "aauth:857f2e4e-7cd6-4afc-8743-e9c4975a9b15@agent-server.example",
-    "x-aauth-jkt": "npmDw-d3UEan0TmYGztD1-K3rOCc80jJgyYstpQIt1k"
-  },
-  "downstream_act": null
+    "x-aauth-person": "none",
+    "x-aauth-scope": "none"
+  }
 }
 ```
 
-Read the two `GET` lines first. The agent still held the auth token from the consent section, the resources are back in identity mode where an auth token is the wrong kind of credential, so the first call was refused and the agent fell back to its agent token. The relay did the same with echo. Then `200`, and the relay still reached echo. The resource verified the relay's agent token against the Agent Server's JWKS, and that token is valid for twenty-four hours from when it was issued. Revoking the binding stops the Person Server from issuing anything new to that agent; it does nothing to the tokens already in the relay's memory. This is the second of the five problems from the delegation deep dive, in a form you can see: withdrawing permission and stopping work are different events, and the distance between them here is a token lifetime.
+Read the two `GET` lines first. Your agent still held the auth token from the consent section, which is the wrong kind of credential in identity mode, so the relay asked for an agent token instead. And then `200`. The relay checked that the agent provider signed the token and that it hasn't expired, and both are still true. A resource that accepts agent tokens has no way to hear about a revocation, which is why the draft says they should last no longer than a day.
 
-Success! Four tests, and a less tidy set of answers than a slide would give you: two refusals, one replay that worked, and one revocation that didn't stop anything. Each one is a check you'd have to write, or configure, yourself if you were building the resource side.
+Now ask for something that needs Alice's authority:
+
+```bash
+cp access/02-auth-token.toml access/current.toml
+uv run python agent.py call https://relay.localhost/relay
+```
+
+```console
+GET https://relay.localhost/relay -> 401
+  aauth-requirement: requirement=auth-token; resource-token="eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoidG1HSDFCSFdaRHJrUGZ6Tjhm...
+POST https://person-server.localhost/token -> 403
+the Person Server refused: denied
+```
+
+Refused on the spot. The relay was as willing as before, and it did what it always does, which is send your agent to the Person Server. The Person Server is where the revocation lives. This is the second of the five problems from the delegation deep dive, in a form you can see: withdrawing permission and stopping work are different events. Anything new stops at once. Anything already issued runs until it expires, which is up to an hour for a person's authority and up to a day for an agent's identity.
+
+Success! Four tests, and a less tidy set of answers than a slide would give you: two refusals, one replay that worked, and one revocation that stopped half of what you'd expect. Each one is a check you'd have to write, or configure, yourself if you were building the resource side.
 
 ## What to Take Back to Work
 
@@ -563,8 +504,8 @@ _~4 min · Discussion_
 Concretely, in order of effort:
 
 1. **Inventory your machine-to-machine keys.** Every long-lived API key an agent holds is a candidate for identity-based mode. You don't need consent, a Person Server, or an Access Server to replace one.
-2. **Find the calls where "who asked for this" is currently a field in the request body.** An `act` chain would make those trustworthy instead of merely stated.
-3. **Find every place one of your services calls another on a caller's behalf.** Each is a relay, and each one today drops the chain. Decide which of them should carry it.
+2. **Find the calls where "who asked for this" is currently a field in the request body.** A token from a Person Server would make it something the service can check, instead of something the caller says.
+3. **Find every place one of your services calls another on a caller's behalf.** Each is a relay, and each one today drops the chain. Decide which of them belong in one record, and who keeps it.
 4. **Put the tokens in your traces.** Today's trace showed every hop and every claim because each service put them on its spans. That's an afternoon of work per service, and it's the difference between a log line and the picture you had today.
 5. **Write down which of the five open problems you're carrying.** For each one, name the control outside AAuth that covers it today, even if that control is a human reading a log on Mondays.
 
@@ -572,16 +513,15 @@ Concretely, in order of effort:
 
 _~3 min · Hands-on_
 
-Stop the stack, drop the Person Server's database with it, and forget your agent's keys:
+Forget your agent's key, stop the stack, and take the lab's certificate out of Chromium again:
 
 ```bash
-docker compose down -v
 uv run python agent.py reset
+docker compose down
+certutil -d "sql:${HOME}/.pki/nssdb" -D -n "AAuth lab"
 ```
 
 ```console
-$ docker compose down -v
-$ uv run python agent.py reset
 forgotten
 ```
 

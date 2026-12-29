@@ -5,11 +5,13 @@ attributes named after the OpenTelemetry semantic conventions, so a collector
 can route them like any other log stream.
 """
 
+import time
+
 from events import Event, Kind
-from opentelemetry._logs import SeverityNumber, set_logger_provider
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogRecordExporter
+from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+from opentelemetry.logs import SeverityNumber, set_logger_provider
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, LogRecordExporter
 from opentelemetry.sdk.resources import Resource
 
 SERVICE_NAME = "agentwatch"
@@ -58,6 +60,8 @@ class Emitter:
 
     def emit(self, event: Event) -> None:
         self._logger.emit(
+            # Without one, a backend files the record under 1970-01-01.
+            timestamp=time.time_ns(),
             body=f"{event.kind.name.lower()} {event.comm} {event.detail}".strip(),
             severity_number=severity(event),
             severity_text=severity(event).name,

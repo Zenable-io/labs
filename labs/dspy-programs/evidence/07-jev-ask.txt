@@ -1,19 +1,19 @@
 answer: docs
 
 type         probability
-docs               0.980
-chore              0.020
-refactor           0.000
-fix                0.000
-perf               0.000
-test               0.000
-build              0.000
+docs               1.000
 feat               0.000
+fix                0.000
+refactor           0.000
+test               0.000
+chore              0.000
+perf               0.000
+build              0.000
 
 the body DSPy posts to https://openrouter.ai/api/v1/systemone:
 
 {
-  "model": "jev-latest",
+  "model": "jev-1.16",
   "state": {
     "instructions": "Give the Conventional Commits type of a git commit subject line.",
     "input_fields": "1. `subject` (str): the subject line of one commit",

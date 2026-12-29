@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Zenable, Inc.
+# Step 2: both resources want a person's authority for one scope.
+[relay]
+access = "auth-token"
+scope = "relay:read"
+
+[echo]
+access = "auth-token"
+scope = "echo:read"

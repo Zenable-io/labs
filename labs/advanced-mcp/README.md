@@ -3,11 +3,11 @@
 
 # Advanced MCP
 
-Step-up authorization, client and server caching, and idempotent retries with FastMCP.
+Step-up authorization, client and server caching, idempotent retries, and events with FastMCP.
 
 **[▶ Take this lab on the Zenable Learning Hub](https://www.zenable.app/learn?lab=advanced-mcp&utm_source=github&utm_medium=labs_repo&utm_campaign=advanced-mcp_readme)** — fully hosted sandbox environment, progress tracking, and a full-featured lab workspace.
 
-**Duration** 75 minutes · **Difficulty** Advanced
+**Duration** 90 minutes · **Difficulty** Advanced
 
 **Topics** `Agent Protocols` · `Agent Identity` · `Security`
 
@@ -75,7 +75,7 @@ uv run python -m advanced_mcp auth-errors
 ```
 
 ```console
-FastMCP 4.0.11 authorization responses
+FastMCP 4.2.9 authorization responses
   component                      200 Unknown tool: 'deploy'
   middleware                     200 Authorization failed for tool 'deploy': insufficient scope (required: deploy:prod)
   transport                      401 invalid_token
@@ -307,6 +307,82 @@ Retries and idempotency
 - Inspect `CompletedOperation` and `operation_lock` in `advanced_mcp/protocol.py`
 - Run `task test CLI_ARGS="-k idempotency"`
 
+## Events
+
+_~15 min · Hands-on_
+
+> [!WARNING]
+> MCP Events is in Beta as of 2026-12-22, and `fastmcp-events` is experimental. Check the current status on the [Events overview](https://modelcontextprotocol.io/extensions/events/overview).
+
+- Server keeps a log of events; each client keeps a cursor
+- `events/list`: event types, arguments, delivery modes
+- `events/poll`: one request, a batch of events, the next cursor
+- `events/stream`: one open request, events as they happen
+- `events/subscribe`: webhook delivery, not used in this lab
+
+```python
+class DeploymentFinished(BaseModel):
+    """A deployment finished."""
+
+    tenant: str
+    environment: Environment
+    release: str
+
+    def for_subscription(
+        self, environment: Environment | None = None
+    ) -> DeploymentFinished | None:
+        # The log holds every tenant's events, so each read checks the caller.
+        if self.tenant != caller_context().tenant:
+            return None
+        return self if environment in (None, self.environment) else None
+```
+
+```bash
+cd ~/zenable-labs/labs/advanced-mcp
+uv run python -m advanced_mcp events-poll
+```
+
+```console
+Poll for events
+  first poll                     none
+  alice receives                 v2
+  bob receives                   v10
+  alice offline                  v3 deployed, v3 retried, v4 deployed
+  alice back, saved cursor       v3 v4
+  same cursor again              v3 v4, same eventIds
+```
+
+- First poll without a cursor: no events, only the current position
+- One log, two tenants: Alice and Bob each receive their own deployments
+- Alice disconnects; the server keeps no state for her
+- Saved cursor → every event she missed
+- `v3` retried with the same operation key → one deployment, one event
+- Same cursor twice → same `eventId` values; clients drop repeats by `eventId`
+
+```bash
+cd ~/zenable-labs/labs/advanced-mcp
+uv run python -m advanced_mcp events-push
+```
+
+```console
+Push events over a stream
+  stream open                    v2
+  stream closed                  v3 deployed, v4 deployed
+  reopened, saved cursor         v3 v4
+  streams opened                 2
+```
+
+- Stream open → `v2` arrives without another request
+- Stream closed → reopen from the saved cursor
+- Same cursor, either delivery mode
+- `deploy:read` checked before every events request
+- Receiving an event ≠ permission to act on it
+- Inspect `advanced_mcp/events.py`
+- Run `task test CLI_ARGS="-k events"`
+
+- [Events overview](https://modelcontextprotocol.io/extensions/events/overview)
+- [FastMCP events](https://gofastmcp.com/servers/events)
+
 ## Checks
 
 _~3 min · Hands-on_
@@ -321,6 +397,7 @@ task test
 - Server cache hits → authorization checked first
 - Private values isolated by caller
 - Concurrent retries → one effect
+- Events → only the caller's tenant
 
 
 ---

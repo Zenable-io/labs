@@ -82,18 +82,28 @@ cd agent && uv sync --locked
 ```
 
 ```console
-Using CPython 3.13.12
+Using CPython 3.12.16 interpreter at: /usr/local/libexec/zenable/python/bin/python3
 Creating virtual environment at: .venv
-Resolved 19 packages in 12ms
-Installed 17 packages in 12ms
- + cryptography==50.0.0
- + httpx==0.28.1
- + jwcrypto==1.5.8
- + pyjwt==2.13.0
-...
+Resolved 18 packages in 0.96ms
+Prepared 2 packages in 53ms
+Installed 17 packages in 28ms
+ + anyio==4.16.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + click==8.5.1
+ + cryptography==51.0.1
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httpx==0.29.0
+ + idna==3.22
+ + jwcrypto==1.6.4
+ + pycparser==3.12
+ + pyjwt==2.15.1
+ + pyyaml==6.0.5
  + sd-jwt==0.10.4
- + starlette==1.6.0
- + uvicorn==0.52.4
+ + starlette==1.10.0
+ + typing-extensions==4.16.0
+ + uvicorn==0.58.0
 ```
 
 The realm is up and the agent is ready. Success!

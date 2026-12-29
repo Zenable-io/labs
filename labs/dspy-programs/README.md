@@ -63,31 +63,30 @@ uv run python -m dspylab evaluate --split development
 
 ```console
 
-development: 62.5% exact match over 16 lines
+development: 68.8% exact match over 16 lines
 
 type          right   of
-build             0    2
+build             2    2
 chore             0    2
 docs              1    2
 feat              2    2
 fix               2    2
-perf              2    2
+perf              1    2
 refactor          2    2
 test              1    2
 
-6 wrong, the first 6:
+5 wrong, the first 5:
   docs      answered fix       fix the broken link in the contributing guide
   test      answered feat      add fixtures for a tenant with no integrations
-  build     answered docs      bump actions/checkout to v5
-  build     answered perf      cache the uv download between workflow jobs
+  perf      answered fix       stream the export instead of buffering the whole file
   chore     answered refactor  delete the unused staging bucket module
-  chore     answered refactor  raise the log level of the reaper to INFO
+  chore     answered perf      raise the log level of the reaper to INFO
 ```
 
-Granite got ten of sixteen labels right. It missed both `build` and both `chore` examples.
+Granite got eleven of sixteen labels right. It missed both `chore` examples.
 
 > [!NOTE]
-> Your numbers may land a point or two either side of ours. The temperature is zero, but a quantised models can produce different tokens across hardware, so compare the trends in your own run.
+> Your numbers may land a point or two either side of ours. The temperature is zero, but quantised models can produce different tokens across hardware, so compare the trends in your own run.
 
 ## A program instead of a prompt
 
@@ -120,7 +119,6 @@ uv run python -m dspylab prompt "note the new environment variable in the README
 ```
 
 ````console
-
 answer: docs
 
 the request DSPy built, in full:
@@ -129,7 +127,7 @@ the request DSPy built, in full:
 
 
 
-[2026-12-04T11:13:00.088453]
+[2026-12-24T20:35:36.975835]
 
 System message:
 
@@ -139,13 +137,16 @@ Your output fields are:
 1. `commit_type` (Literal['feat', 'fix', 'docs', 'refactor', 'test', 'chore', 'perf', 'build']): the type this commit belongs to
 All interactions will be structured in the following way, with the appropriate values filled in.
 
+Inputs will have the following structure:
+
 [[ ## subject ## ]]
 {subject}
 
-[[ ## commit_type ## ]]
-{commit_type}        # note: the value you produce must exactly match (no extra characters) one of: feat; fix; docs; refactor; test; chore; perf; build
+Outputs will be a JSON object with the following fields.
 
-[[ ## completed ## ]]
+{
+  "commit_type": "{commit_type}        # note: the value you produce must exactly match (no extra characters) one of: feat; fix; docs; refactor; test; chore; perf; build"
+}
 In adhering to this structure, your objective is:
         Give the Conventional Commits type of a git commit subject line.
 
@@ -155,23 +156,20 @@ User message:
 [[ ## subject ## ]]
 note the new environment variable in the README
 
-Respond with the corresponding output fields, starting with the field `[[ ## commit_type ## ]]` (must be formatted as a valid Python Literal['feat', 'fix', 'docs', 'refactor', 'test', 'chore', 'perf', 'build']), and then ending with the marker for `[[ ## completed ## ]]`.
+Respond with a JSON object in the following order of fields: `commit_type` (must be formatted as a valid Python Literal['feat', 'fix', 'docs', 'refactor', 'test', 'chore', 'perf', 'build']).
 
 
 Response:
 
-[[ ## subject ## ]]
-note the new environment variable in the README
-
-[[ ## commit_type ## ]]
-docs
-
-[[ ## completed ## ]]
+{
+  "commit_type": "docs"
+}
+</
 ````
 
 There's the prompt nobody wrote. The field descriptions, the JSON shape and the list of eight allowed values all came out of the signature, and the docstring became the objective line near the bottom.
 
-The model labels this README change `docs`. The request contains only the signature and the input. The earlier evaluation gives us a better picture of which labels it handles consistently.
+The model labels this README change `docs`. The stray `</` after the JSON is the model's own, and DSPy reads past it. The request contains only the signature and the input. The earlier evaluation gives us a better picture of which labels it handles consistently.
 
 Question: how would you show the model what separates two commit types that sound similar?
 
@@ -200,16 +198,15 @@ uv run python -m dspylab compile
 
 ```console
 
-before compiling: 62.5% on development
-
+before compiling: 68.8% on development
 
 Bootstrapped 4 full traces after 4 examples for up to 1 rounds, amounting to 4 attempts.
 
-after compiling:  68.8% on development
+after compiling:  75.0% on development
 change:           +6.2 points
 
 
-development: 68.8% exact match over 16 lines
+development: 75.0% exact match over 16 lines
 
 type          right   of
 build             0    2
@@ -217,21 +214,20 @@ chore             1    2
 docs              2    2
 feat              2    2
 fix               2    2
-perf              1    2
+perf              2    2
 refactor          2    2
 test              1    2
 
-5 wrong, the first 5:
+4 wrong, the first 4:
   test      answered feat      add fixtures for a tenant with no integrations
   build     answered chore     bump actions/checkout to v5
   build     answered perf      cache the uv download between workflow jobs
-  perf      answered feat      stream the export instead of buffering the whole file
-  chore     answered docs      raise the log level of the reaper to INFO
+  chore     answered perf      raise the log level of the reaper to INFO
 
 saved compiled.json
 ```
 
-The compiled program got eleven of sixteen development examples right, up from ten.
+The compiled program got twelve of sixteen development examples right, up from eleven.
 
 Let's see what it actually chose:
 
@@ -240,7 +236,6 @@ uv run python -m dspylab show
 ```
 
 ```console
-
 compiled.json: 4 demonstrations
 
 instruction:
@@ -266,28 +261,27 @@ uv run python -m dspylab evaluate --split held-out --program compiled.json
 These scores are from one run. Compare your own before and after scores, since model outputs and the demonstrations chosen during compilation can vary.
 
 ```console
-
 $ uv run python -m dspylab evaluate --split held-out
 
-held-out: 43.8% exact match over 16 lines
+held-out: 62.5% exact match over 16 lines
 
 type          right   of
-build             0    2
+build             1    2
 chore             0    2
 docs              2    2
 feat              2    2
 fix               2    2
 perf              1    2
-refactor          0    2
+refactor          2    2
 test              0    2
 
-9 wrong, the first 6:
-  refactor  answered feat      split the settings page into three components
-  refactor  answered fix       collapse the two nearly identical serialisers
-  test      answered feat      cover the expired-token branch of the authoriser
+6 wrong, the first 6:
+  test      answered fix       cover the expired-token branch of the authoriser
   test      answered fix       stop the flaky clock assertion in the scheduler suite
-  build     answered chore     pin the Node version in the Dockerfile
   build     answered test      drop Python 3.10 from the test matrix
+  perf      answered fix       skip the LLM call when the gate selects nothing
+  chore     answered fix       rotate the expired signing key
+  chore     answered fix       remove the feature flag for credit transitions
 
 $ uv run python -m dspylab evaluate --split held-out --program compiled.json
 
@@ -304,14 +298,14 @@ refactor          2    2
 test              0    2
 
 5 wrong, the first 5:
-  test      answered feat      cover the expired-token branch of the authoriser
+  test      answered fix       cover the expired-token branch of the authoriser
   test      answered fix       stop the flaky clock assertion in the scheduler suite
   build     answered chore     drop Python 3.10 from the test matrix
   perf      answered fix       skip the LLM call when the gate selects nothing
-  chore     answered perf      rotate the expired signing key
+  chore     answered feat      rotate the expired signing key
 ```
 
-On the held-out split, the compiled program went from seven to eleven correct labels out of sixteen. Use both splits to judge whether the demonstrations help beyond the examples used during development.
+On the held-out split, the compiled program went from ten to eleven correct labels out of sixteen. Use both splits to judge whether the demonstrations help beyond the examples used during development.
 
 `compiled.json` is the artifact. It's a few kilobytes of JSON holding four demos and a signature, it loads into any process that has the same lab code, and it belongs in review the way a prompt does.
 
@@ -327,11 +321,11 @@ uv run python -m dspylab evaluate --split development --reasoning
 
 ```console
 
-development: 56.2% exact match over 16 lines
+development: 75.0% exact match over 16 lines
 
 type          right   of
-build             0    2
-chore             0    2
+build             2    2
+chore             1    2
 docs              1    2
 feat              2    2
 fix               2    2
@@ -339,18 +333,16 @@ perf              1    2
 refactor          2    2
 test              1    2
 
-7 wrong, the first 6:
+4 wrong, the first 4:
   docs      answered fix       fix the broken link in the contributing guide
   test      answered feat      add fixtures for a tenant with no integrations
-  build     answered feat      bump actions/checkout to v5
-  build     answered feat      cache the uv download between workflow jobs
   perf      answered fix       stream the export instead of buffering the whole file
-  chore     answered refactor  delete the unused staging bucket module
+  chore     answered fix       raise the log level of the reaper to INFO
 ```
 
-The reasoning version got nine of sixteen development examples right, one fewer than the plain prediction.
+The reasoning version got twelve of sixteen development examples right: one more than the plain prediction, and the same as the compiled program.
 
-The four demonstrations worked better for this task. They add tokens to the prompt, while the reasoning field adds tokens the model has to generate for every prediction.
+The four demonstrations got there more cheaply. They add tokens to the prompt, while the reasoning field adds tokens the model has to generate for every prediction.
 
 That's worth remembering as a shape: the cheap intervention is often the one that shows the model what you want, and the expensive one is asking it to work out what you want.
 
@@ -379,20 +371,20 @@ _~15 min · Hands-on_
 
 Everything so far ran on a model that writes its answer as text.
 
-DSPy 3.4 added a client for [Jev](https://docs.typesafe.ai/), TypeSafe's System One model, which reads the same kind of request and hands back a probability for every allowed answer instead of a word.
+DSPy also talks to [Jev](https://docs.typesafe.ai/), TypeSafe's System One model, which reads the same kind of request and hands back a probability for every allowed answer instead of a word.
 
-We don't have to change the program for it. `ClassifyCommit`, the metric and the splits all stay exactly as they are; only the client changes:
+We don't have to change the program for it. `ClassifyCommit`, the metric and the splits all stay exactly as they are; only the model changes:
 
 ```python
-lm = TypeSafe()
+lm = dspy.LM("typesafe:jev-1.16")
 dspy.configure(lm=lm)
 ```
 
-`TypeSafe()` reads `TYPESAFE_API_KEY` and `TYPESAFE_BASE_URL` from `~/.env`. Those arrive with your sandbox's hosted key. If your sandbox has no hosted key, [Bringing Your Own Keys](https://www.zenable.app/learn?type=reference&id=bringing-your-own-keys&utm_source=github&utm_medium=labs_repo&utm_campaign=dspy-programs_readme) adds yours.
+A `typesafe:` model reads `TYPESAFE_API_KEY` and `TYPESAFE_BASE_URL` from `~/.env`. Those arrive with your sandbox's hosted key. If your sandbox has no hosted key, [Bringing Your Own Keys](https://www.zenable.app/learn?type=reference&id=bringing-your-own-keys&utm_source=github&utm_medium=labs_repo&utm_campaign=dspy-programs_readme) adds yours.
 
 If you haven't got a key, add `--fixtures` to every `jev` command from here on. The repository ships the answers Jev gave in a real run, and `--fixtures` replays them.
 
-Let's ask about the README line that the local model called `feat`:
+Let's ask about the README line again:
 
 ```bash
 uv run python -m dspylab jev ask "note the new environment variable in the README"
@@ -402,19 +394,19 @@ uv run python -m dspylab jev ask "note the new environment variable in the READM
 answer: docs
 
 type         probability
-docs               0.980
-chore              0.020
-refactor           0.000
-fix                0.000
-perf               0.000
-test               0.000
-build              0.000
+docs               1.000
 feat               0.000
+fix                0.000
+refactor           0.000
+test               0.000
+chore              0.000
+perf               0.000
+build              0.000
 
 the body DSPy posts to https://openrouter.ai/api/v1/systemone:
 
 {
-  "model": "jev-latest",
+  "model": "jev-1.16",
   "state": {
     "instructions": "Give the Conventional Commits type of a git commit subject line.",
     "input_fields": "1. `subject` (str): the subject line of one commit",
@@ -447,7 +439,7 @@ Compare that body to the request we read earlier.
 
 The docstring and the field descriptions are still there, but there's no JSON template and no instruction to answer with one of eight words. The `Literal` became a list of criteria, one per commit type, and the answer is a probability for each.
 
-Jev picked `docs` with probability 0.980. The next type, `chore`, received 0.020; the local model's `feat` received 0.000.
+Jev picked `docs` with probability 1.000, and every other type received 0.000.
 
 Now the whole development split:
 
@@ -456,71 +448,69 @@ uv run python -m dspylab jev evaluate --split development
 ```
 
 ```console
-2026/09/27 16:36:04 INFO dspy.evaluate.evaluate: Average Metric: 12.0 / 16 (75.0%)
 weights: every type at 1.0
+2026/12/24 20:46:41 INFO dspy.evaluate.evaluate: Average Metric: 16.0 / 16 (100.0%)
 
-development: 75.0% exact match over 16 lines
+development: 100.0% exact match over 16 lines
 
 type          right   of
-build             0    2
+build             2    2
 chore             2    2
-docs              1    2
+docs              2    2
 feat              2    2
 fix               2    2
-perf              1    2
+perf              2    2
 refactor          2    2
 test              2    2
 
-4 wrong, the first 4:
-  docs      answered fix       fix the broken link in the contributing guide
-  build     answered chore     bump actions/checkout to v5
-  build     answered feat      cache the uv download between workflow jobs
-  perf      answered feat      stream the export instead of buffering the whole file
+every line is typed correctly
 
 15 answers from Jev, 1 from the cache
 ```
 
-Jev gets twelve of sixteen right, 75.0%, ahead of both local-model scores above. Two of its four mistakes answer `feat`; neither `build` line is right.
+Jev gets all sixteen right, ahead of every local-model score above.
 
-The last line is the one to watch from here on. Fifteen answers came from Jev; the README line was already cached by the previous command. DSPy now has all sixteen answers cached. With `--fixtures` they come from the recording instead, and the line counts them as cached.
+> [!NOTE]
+> A live run may get fifteen. Jev is split almost evenly between `chore` and `refactor` on `delete the unused staging bucket module`, so that line can come back either way. With `--fixtures` you always get sixteen.
+
+The last line is the one to watch from here on. Fifteen answers came from Jev; the README line was already cached by the previous command. DSPy now has all sixteen answers cached. With `--fixtures` every answer comes from the recording and the line counts all of them as new, because a replay keeps no cache between commands.
 
 That cache is what makes the next step free.
 
-A label weight multiplies one type's probability before DSPy picks the largest, so it changes how an answer is read without changing what's asked. Let's give the type Jev under-calls a bit more room:
+A label weight multiplies one type's probability before DSPy picks the largest, so it changes how an answer is read without changing what's asked. There's almost nothing left to win here, so let's see what a heavy hand costs:
 
 ```bash
-uv run python -m dspylab jev evaluate --split development --weight build=3
+uv run python -m dspylab jev evaluate --split development --weight chore=10
 ```
 
 ```console
-2026/09/27 16:36:30 INFO dspy.evaluate.evaluate: Average Metric: 13.0 / 16 (81.2%)
-weights: build 3
+weights: chore 10
+2026/12/24 21:07:27 INFO dspy.evaluate.evaluate: Average Metric: 14.0 / 16 (87.5%)
 
-development: 81.2% exact match over 16 lines
+development: 87.5% exact match over 16 lines
 
 type          right   of
-build             1    2
+build             0    2
 chore             2    2
-docs              1    2
+docs              2    2
 feat              2    2
 fix               2    2
-perf              1    2
+perf              2    2
 refactor          2    2
 test              2    2
 
-3 wrong, the first 3:
-  docs      answered fix       fix the broken link in the contributing guide
+2 wrong, the first 2:
   build     answered chore     bump actions/checkout to v5
-  perf      answered feat      stream the export instead of buffering the whole file
+  build     answered chore     cache the uv download between workflow jobs
 
 0 answers from Jev, 16 from the cache
 ```
 
 Zero answers from Jev. Every one of those sixteen came from the cache, and only the reading changed.
 
-Multiplying `build` by three changes the workflow-cache line from `feat` to `build`, without breaking a correct answer. That raises this development score from 75.0% to 81.2%. The checkout-version line still comes back as `chore`.
+Multiplying `chore` by ten turned both `build` lines into `chore`, and the score dropped from 100% to 87.5%. Jev was close to saying that already: it gave `bump actions/checkout to v5` 0.61 for `build` and 0.39 for `chore`. A weight moves every answer that was close, including the ones that were right.
 
-Question: we could keep nudging one weight at a time until the development score stops moving. What's wrong with the number we'd end up with?
+Question: on a model that started lower, we could keep nudging one weight at a time until the development score stops moving. What's wrong with the number we'd end up with?
 
 <details>
 <summary>Answer</summary>
@@ -540,52 +530,28 @@ uv run python -m dspylab jev reanchor
 ```
 
 ```console
-2026/09/27 16:36:53 INFO dspy.teleprompt.reanchor.reanchor: answering 16 training examples
+2026/12/24 20:46:43 INFO dspy.teleprompt.reanchor.reanchor: answering 16 training examples
+Processed 16 / 16 examples: 100%|██████████| 16/16 [00:00<00:00, 33.58it/s]
+2026/12/24 20:46:43 INFO dspy.teleprompt.reanchor.reanchor: fitting thresholds, cuts, and weights
+2026/12/24 20:46:44 INFO dspy.teleprompt.reanchor.reanchor: calibrated: train 1.0 -> 1.0
+2026/12/24 20:46:44 INFO dspy.teleprompt.reanchor.reanchor: validation: 1.0 -> 1.0
 
-  0%|          | 0/16 [00:00<?, ?it/s]
-Processed 1 / 16 examples:   0%|          | 0/16 [00:00<?, ?it/s]
-Processed 1 / 16 examples:   6%|▋         | 1/16 [00:00<00:05,  2.68it/s]
-Processed 2 / 16 examples:   6%|▋         | 1/16 [00:00<00:05,  2.68it/s]
-Processed 3 / 16 examples:  12%|█▎        | 2/16 [00:00<00:05,  2.68it/s]
-Processed 4 / 16 examples:  19%|█▉        | 3/16 [00:00<00:04,  2.68it/s]
-Processed 5 / 16 examples:  25%|██▌       | 4/16 [00:00<00:04,  2.68it/s]
-Processed 5 / 16 examples:  31%|███▏      | 5/16 [00:00<00:01,  7.87it/s]
-Processed 6 / 16 examples:  31%|███▏      | 5/16 [00:00<00:01,  7.87it/s]
-Processed 7 / 16 examples:  38%|███▊      | 6/16 [00:00<00:01,  7.87it/s]
-Processed 8 / 16 examples:  44%|████▍     | 7/16 [00:00<00:01,  7.87it/s]
-Processed 9 / 16 examples:  50%|█████     | 8/16 [00:01<00:01,  7.87it/s]
-Processed 9 / 16 examples:  56%|█████▋    | 9/16 [00:01<00:00, 10.14it/s]
-Processed 10 / 16 examples:  56%|█████▋    | 9/16 [00:01<00:00, 10.14it/s]
-Processed 11 / 16 examples:  62%|██████▎   | 10/16 [00:01<00:00, 10.14it/s]
-Processed 12 / 16 examples:  69%|██████▉   | 11/16 [00:01<00:00, 10.14it/s]
-Processed 12 / 16 examples:  75%|███████▌  | 12/16 [00:01<00:00, 12.13it/s]
-Processed 13 / 16 examples:  75%|███████▌  | 12/16 [00:01<00:00, 12.13it/s]
-Processed 14 / 16 examples:  81%|████████▏ | 13/16 [00:01<00:00, 12.13it/s]
-Processed 14 / 16 examples:  88%|████████▊ | 14/16 [00:01<00:00, 11.97it/s]
-Processed 15 / 16 examples:  88%|████████▊ | 14/16 [00:01<00:00, 11.97it/s]
-Processed 16 / 16 examples:  94%|█████████▍| 15/16 [00:01<00:00, 11.97it/s]
-Processed 16 / 16 examples: 100%|██████████| 16/16 [00:01<00:00, 10.98it/s]
-Processed 16 / 16 examples: 100%|██████████| 16/16 [00:01<00:00, 10.19it/s]2026/09/27 16:36:55 INFO dspy.teleprompt.reanchor.reanchor: fitting thresholds, cuts, and weights
-2026/09/27 16:36:55 INFO dspy.teleprompt.reanchor.reanchor: calibrated: train 0.75 -> 0.875
-2026/09/27 16:36:55 INFO dspy.teleprompt.reanchor.reanchor: validation: 0.75 -> 0.875
+train:       100.0% -> 100.0%
+development: 100.0% -> 100.0%
 
-
-train:       75.0% -> 87.5%
-development: 75.0% -> 87.5%
-
-commit_type weights, fold check 1 passed / 5 failed
-weights: build 5.9
+commit_type: left alone (fitted behavior did not beat the original)
+weights: every type at 1.0
 
 saved jev-compiled.json
 
-16 answers from Jev, 1152 from the cache
+16 answers from Jev, 592 from the cache
 ```
 
-The development score rises from 75.0% to 87.5%. ReAnchor keeps a `build` weight of 5.9, while the fold check reports one pass and five failures. It asks Jev sixteen new questions and reads 1,152 answers from the cache.
+ReAnchor left the program alone, and it says why: nothing it fitted beat the original. Jev already types every training line correctly, so there was nothing for a weight to win. That's worth having in an optimiser: when it can't find an improvement, it says so and leaves your program as it was.
 
-ReAnchor ran the program 1,168 times and asked Jev sixteen new questions, one per training line. Every candidate weight after that was a different reading of answers it already had.
+ReAnchor ran the program 608 times and asked Jev sixteen new questions, one per training line. Every candidate weight after that was a different reading of answers it already had.
 
-`jev-compiled.json` holds the weights, next to the signature they apply to. Let's spend the held-out lines on it, the way we did for the demonstrations:
+`jev-compiled.json` holds the weights, next to the signature they apply to. Ours are all 1.0, so it should score exactly the same as the program we started with. Let's spend the held-out lines on checking that:
 
 ```bash
 uv run python -m dspylab jev evaluate --split held-out
@@ -593,56 +559,51 @@ uv run python -m dspylab jev evaluate --split held-out --program jev-compiled.js
 ```
 
 ```console
-2026/09/27 16:37:33 INFO dspy.evaluate.evaluate: Average Metric: 11.0 / 16 (68.8%)
 weights: every type at 1.0
+2026/12/24 20:46:45 INFO dspy.evaluate.evaluate: Average Metric: 14.0 / 16 (87.5%)
 
-held-out: 68.8% exact match over 16 lines
+held-out: 87.5% exact match over 16 lines
 
 type          right   of
 build             1    2
-chore             2    2
+chore             1    2
 docs              2    2
 feat              2    2
 fix               2    2
-perf              0    2
+perf              2    2
 refactor          2    2
-test              0    2
+test              2    2
 
-5 wrong, the first 5:
-  test      answered feat      cover the expired-token branch of the authoriser
-  test      answered fix       stop the flaky clock assertion in the scheduler suite
-  build     answered chore     drop Python 3.10 from the test matrix
-  perf      answered refactor  batch the embedding calls instead of one per finding
-  perf      answered fix       skip the LLM call when the gate selects nothing
+2 wrong, the first 2:
+  build     answered test      drop Python 3.10 from the test matrix
+  chore     answered refactor  remove the feature flag for credit transitions
 
 16 answers from Jev, 0 from the cache
-2026/09/27 16:37:34 INFO dspy.evaluate.evaluate: Average Metric: 12.0 / 16 (75.0%)
-weights: build 5.9
+weights: every type at 1.0
+2026/12/24 20:46:46 INFO dspy.evaluate.evaluate: Average Metric: 14.0 / 16 (87.5%)
 
-held-out: 75.0% exact match over 16 lines
+held-out: 87.5% exact match over 16 lines
 
 type          right   of
-build             2    2
-chore             2    2
+build             1    2
+chore             1    2
 docs              2    2
 feat              2    2
 fix               2    2
-perf              0    2
+perf              2    2
 refactor          2    2
-test              0    2
+test              2    2
 
-4 wrong, the first 4:
-  test      answered feat      cover the expired-token branch of the authoriser
-  test      answered fix       stop the flaky clock assertion in the scheduler suite
-  perf      answered refactor  batch the embedding calls instead of one per finding
-  perf      answered fix       skip the LLM call when the gate selects nothing
+2 wrong, the first 2:
+  build     answered test      drop Python 3.10 from the test matrix
+  chore     answered refactor  remove the feature flag for credit transitions
 
 0 answers from Jev, 16 from the cache
 ```
 
-On the sixteen held-out lines, the score moves from eleven correct to twelve: 68.8% to 75.0%. The learned weight fixes the Python-version test-matrix line. That is one additional correct answer on data the optimiser never saw; this small split does not establish a general accuracy claim.
+Both get fourteen of sixteen, 87.5%, and the second run asks Jev nothing. The two misses are `drop Python 3.10 from the test matrix`, which Jev calls `test`, and `remove the feature flag for credit transitions`, which it calls `refactor`. A reviewer could argue for either, and Jev was unsure too: when we asked again, the Python line came back as `build` more often than not.
 
-Two optimisers ran over the same program in this lab. `BootstrapFewShot` chose examples for a model that writes its answer, and paid for a model call on every attempt. ReAnchor moved the reading of a model that answers in probabilities, and paid once per line.
+Two optimisers ran over the same program in this lab. `BootstrapFewShot` chose examples for a model that writes its answer, and paid for a model call on every attempt. ReAnchor went looking for a better way to read a model that answers in probabilities, paid once per line, and found the original was already best.
 
 ## Cleanup
 

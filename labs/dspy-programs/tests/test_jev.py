@@ -2,52 +2,30 @@
 
 """Unit tests for the Jev half of the lab, with no key and no network."""
 
-import asyncio
 import json
-from pathlib import Path
-from types import SimpleNamespace
 
 import dspy
 import pytest
 from dspylab import jev
 from dspylab import program as lab
-from dspylab.commits import TYPES
+from dspylab.commits import TRAIN, TYPES
 
-BASE_URL = "https://example.test"
-ANSWERS = {
-    "commit_type": {"choice": "docs", "confidence": 0.9, "probabilities": {"docs": 0.9}}
-}
+RECORDED = jev.Recordings.model_validate_json(jev.FIXTURE_FILE.read_text())
+SUBJECT = TRAIN[0].subject
 
 
-def request(subject: str = "a line") -> dict:
-    return {
-        "provider": "typesafe",
-        "model": "jev-latest",
-        "base_url": BASE_URL,
-        "state": {"instructions": "classify", "inputs": {"subject": subject}},
-        "questions": {"commit_type": {"type": "choice"}},
-    }
+def recorded_for(subject: str) -> jev.Recording:
+    return next(
+        item
+        for item in RECORDED.recordings
+        if item.request["state"]["inputs"]["subject"] == subject
+    )
 
 
-def history_entry(cache_hit: bool, subject: str = "a line") -> dict:
-    return {
-        "request": request(subject),
-        "response": {
-            "model": "jev-2026",
-            "usage": {"prompt_tokens": 12},
-            "answers": ANSWERS,
-        },
-        "cache_hit": cache_hit,
-    }
-
-
-def fake_lm(*entries: dict) -> SimpleNamespace:
-    return SimpleNamespace(model="jev-latest", base_url=BASE_URL, history=list(entries))
-
-
-def write_fixture(path: Path, *subjects: str) -> None:
-    saved = jev.recordings(fake_lm(*(history_entry(False, s) for s in subjects)))
-    path.write_text(saved.model_dump_json())
+@pytest.fixture
+def replay(monkeypatch: pytest.MonkeyPatch) -> dspy.LM:
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    return jev.configure(fixtures=True)
 
 
 @pytest.mark.unit
@@ -68,69 +46,55 @@ def test_weights_land_where_reanchor_writes_them() -> None:
 
 
 @pytest.mark.unit
-def test_probabilities_read_the_last_answer() -> None:
-    assert jev.probabilities(fake_lm(history_entry(True))) == {"docs": 0.9}
+def test_a_replay_answers_from_the_recording_without_a_key(replay: dspy.LM) -> None:
+    prediction = jev.build()(subject=SUBJECT)
+    answers = recorded_for(SUBJECT).answers
+    assert prediction.commit_type == answers["commit_type"]["choice"]
+    assert jev.probabilities(replay) == answers["commit_type"]["probabilities"]
+    assert jev.posted(replay) == recorded_for(SUBJECT).request
 
 
 @pytest.mark.unit
-def test_sent_counts_only_answers_jev_gave() -> None:
-    assert jev.sent(fake_lm(history_entry(False), history_entry(True))) == 1
+def test_sent_counts_only_answers_the_cache_did_not_have(replay: dspy.LM) -> None:
+    module = jev.build()
+    module(subject=SUBJECT)
+    module(subject=SUBJECT)
+    assert (jev.sent(replay), len(replay.history)) == (1, 2)
 
 
 @pytest.mark.unit
-def test_recordings_keep_each_request_once_and_drop_usage() -> None:
-    lm = fake_lm(
-        history_entry(False), history_entry(True), history_entry(False, "other")
-    )
-    saved = jev.recordings(lm)
-    assert (saved.model, saved.base_url) == ("jev-latest", BASE_URL)
-    assert [
-        item.request["state"]["inputs"]["subject"] for item in saved.recordings
-    ] == [
-        "a line",
-        "other",
-    ]
+def test_a_replay_names_the_line_it_has_no_recording_for(replay: dspy.LM) -> None:
+    with pytest.raises(jev.FixtureMiss, match="a line nobody recorded"):
+        jev.build()(subject="a line nobody recorded")
+
+
+@pytest.mark.unit
+def test_recordings_keep_each_request_once_and_drop_usage(replay: dspy.LM) -> None:
+    module = jev.build()
+    for subject in (SUBJECT, SUBJECT, TRAIN[1].subject):
+        module(subject=subject)
+    saved = jev.recordings(replay)
+    assert (saved.model, saved.base_url) == (RECORDED.model, RECORDED.base_url)
+    assert saved.recordings == [recorded_for(SUBJECT), recorded_for(TRAIN[1].subject)]
     assert "usage" not in json.loads(saved.model_dump_json())["recordings"][0]
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("asynchronous", [False, True])
-def test_a_replay_answers_from_the_recording_without_a_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asynchronous: bool
+@pytest.mark.parametrize(
+    ("host", "model"),
+    [
+        ("https://decision.example.test", "typesafe:jev-1.16.0"),
+        # OpenRouter answers 400 "Model typesafe/jev-1.16.0 does not exist".
+        ("https://openrouter.ai/api", "typesafe:jev-1.16"),
+    ],
+)
+def test_a_live_run_asks_the_host_in_typesafe_base_url_by_its_own_name(
+    monkeypatch: pytest.MonkeyPatch, host: str, model: str
 ) -> None:
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
-    path = tmp_path / "recorded.json"
-    write_fixture(path, "a line")
-    monkeypatch.setattr(jev, "FIXTURE_FILE", path)
-    lm = jev.configure(fixtures=True)
-    assert (lm.model, lm.base_url) == ("jev-latest", BASE_URL)
-    assert dspy.cache.get(request())["answers"] == ANSWERS
-    query = request()
-    answer = (
-        asyncio.run(lm.acall(query["state"], query["questions"]))
-        if asynchronous
-        else lm(query["state"], query["questions"])
-    )
-    assert answer == ANSWERS
-    assert jev.sent(lm) == 0
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("asynchronous", [False, True])
-def test_a_replay_names_the_line_it_has_no_recording_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asynchronous: bool
-) -> None:
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
-    path = tmp_path / "recorded.json"
-    write_fixture(path, "a line")
-    monkeypatch.setattr(jev, "FIXTURE_FILE", path)
-    lm = jev.configure(fixtures=True)
-    unrecorded = request("a line nobody recorded")
-    with pytest.raises(jev.FixtureMiss, match="a line nobody recorded"):
-        if asynchronous:
-            asyncio.run(lm.acall(unrecorded["state"], unrecorded["questions"]))
-        else:
-            lm(unrecorded["state"], unrecorded["questions"])
+    monkeypatch.setenv("TYPESAFE_API_KEY", "placeholder")
+    monkeypatch.setenv("TYPESAFE_BASE_URL", host)
+    lm = jev.configure(fixtures=False)
+    assert (lm.model, lm.engine.base_url) == (model, host)
 
 
 @pytest.mark.unit

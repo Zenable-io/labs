@@ -2,5 +2,8 @@
 .env
 .venv/
 __pycache__/
-# The resource config the stack runs with; one of the numbered files, copied.
-aauth-config.yaml
+.pytest_cache/
+# The certificate the setup step makes, and what the resources need right now: one
+# of the numbered files in access/, copied.
+certs/
+access/current.toml

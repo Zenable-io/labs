@@ -6,12 +6,14 @@ import asyncio
 import importlib
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from jev_router import align, catalog, house
 from jev_router.cache import Decision, RoutingCache
 from jev_router.catalog import MODEL_NAMES, build_questions, policy_fingerprint
-from jev_router.config import RouterSettings
+from jev_router.config import JEV_MODEL, RouterSettings
 from jev_router.decide import FixtureClient, JevClient, JevUnavailable, build_client
 from jev_router.features import build_state, extract
 
@@ -28,14 +30,14 @@ def test_criteria_keys_are_the_model_names() -> None:
 def test_fingerprint_changes_when_a_criterion_changes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    before = policy_fingerprint("jev-latest")
+    before = policy_fingerprint(JEV_MODEL)
     widened = catalog.CandidateModel(name="granite-350m", criterion="anything at all")
     monkeypatch.setattr(catalog, "CATALOG", (widened, catalog.CATALOG[1]))
-    assert policy_fingerprint("jev-latest") != before
+    assert policy_fingerprint(JEV_MODEL) != before
 
 
 def test_fingerprint_changes_with_the_jev_model() -> None:
-    assert policy_fingerprint("jev-latest") != policy_fingerprint("jev-1.13.0")
+    assert policy_fingerprint(JEV_MODEL) != policy_fingerprint("jev-1.13.0")
 
 
 def test_exact_key_ignores_digits_and_hex_blobs() -> None:
@@ -152,7 +154,7 @@ def test_router_policy_names_a_sibling_file(monkeypatch: pytest.MonkeyPatch) -> 
     try:
         importlib.reload(catalog)
         assert catalog.MODEL_NAMES == {"sonnet", "opus"}
-        assert catalog.policy_fingerprint("jev-latest") != "fe289c1a4db79a79"
+        assert catalog.policy_fingerprint(JEV_MODEL) != "d3dcf15484a115b2"
     finally:
         monkeypatch.delenv("ROUTER_POLICY")
         importlib.reload(catalog)
@@ -291,6 +293,35 @@ def test_the_deadline_is_the_whole_call_not_each_chunk() -> None:
     asyncio.run(run())
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("host", "configured", "sent"),
+    [
+        ("https://api.us.typesafe.ai", JEV_MODEL, "jev-1.16.0"),
+        ("https://openrouter.ai/api", JEV_MODEL, "jev-1.16"),
+        ("https://openrouter.ai/api", "custom-model", "custom-model"),
+    ],
+)
+def test_a_live_request_names_the_model_the_way_its_host_does(
+    monkeypatch: pytest.MonkeyPatch, host: str, configured: str, sent: str
+) -> None:
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", host),
+        json={"answers": {"route": {"choice": "granite-350m", "confidence": 0.9}}},
+    )
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    client = JevClient(
+        RouterSettings(jev_api_key="unused", jev_base_url=host, jev_model=configured)
+    )
+
+    decision = asyncio.run(client.decide(extract(body("Rename cfg to config"))))
+
+    assert post.call_args.kwargs["json"]["model"] == sent
+    assert decision.model == "granite-350m"
+
+
 def test_bucket_level_can_be_switched_off() -> None:
     async def run() -> None:
         cache = RoutingCache(fingerprint="fp", bucket_enabled=False)
@@ -390,8 +421,8 @@ def test_the_shipped_policy_is_the_one_the_recordings_answer() -> None:
     # Every recorded decision and both oracle fixtures are filed under this
     # fingerprint, so a policy edit that forgets to re-record them shows up
     # here rather than as a rig that silently replays nothing.
-    fingerprint = policy_fingerprint("jev-latest")
-    assert fingerprint == "fe289c1a4db79a79"
+    fingerprint = policy_fingerprint(JEV_MODEL)
+    assert fingerprint == "d3dcf15484a115b2"
     for name in ("oracle.json", "house-oracle.json", "mixed-oracle.json"):
         recorded = json.loads(
             (catalog.POLICY_FILE.parent / "fixtures" / name).read_text()
@@ -434,8 +465,8 @@ def test_the_aligned_pair_is_filed_under_its_own_policy() -> None:
         (fixtures / "policy-aligned.json").read_text()
     )
     recorded = json.loads((fixtures / "mixed-oracle-aligned.json").read_text())
-    assert recorded["policy"] == align._fingerprint_of(aligned, "jev-latest")
-    assert recorded["policy"] != policy_fingerprint("jev-latest")
+    assert recorded["policy"] == align._fingerprint_of(aligned, JEV_MODEL)
+    assert recorded["policy"] != policy_fingerprint(JEV_MODEL)
     assert len(recorded["answers"]) == len(align._corpus_labels("mixed")[0])
 
 
@@ -518,8 +549,12 @@ def test_the_seed_names_the_sandbox_model_when_the_key_is_openrouters(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("host", "model"),
+    [("", "jev-1.16.0"), ("https://openrouter.ai/api", "jev-1.16")],
+)
 def test_the_seed_asks_jeva_for_the_routers_jev_model(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, host: str, model: str
 ) -> None:
     """
     GIVEN no --jev-model on the seed command
@@ -527,11 +562,12 @@ def test_the_seed_asks_jeva_for_the_routers_jev_model(
     THEN it names the model the router asks, not jeva's pinned release
     """
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.setenv("TYPESAFE_BASE_URL", host)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     out = tmp_path / "jeva-run.sh"
 
     assert align.main(["seed", "--data", "pool.csv", "--out", str(out)]) == 0
 
     script = out.read_text()
-    assert "--jev-model 'jev-latest'" in script
+    assert f"--jev-model '{model}'" in script
     assert script.index("--jev-model") < script.index("--batch-size")

@@ -11,8 +11,12 @@ from advanced_mcp.demos import (
     cache_server,
     cache_ttl,
     cached_client,
+    events_client,
+    events_poll,
+    events_push,
     retry,
 )
+from advanced_mcp.events import DEPLOYMENT_FINISHED
 from advanced_mcp.protocol import (
     ALL_SCOPES,
     PROTOCOL,
@@ -21,6 +25,7 @@ from advanced_mcp.protocol import (
     raw_call,
     running_lab,
 )
+from fastmcp_events import poll_events_mcp
 from mcp.client import CacheConfig
 
 
@@ -222,5 +227,59 @@ def test_idempotency_keys_are_scoped_to_the_authenticated_caller() -> None:
                     )
                     assert not result.is_error
             assert len(state.executions) == 2
+
+    asyncio.run(run())
+
+
+@pytest.mark.integration
+def test_events_reach_only_their_tenant_and_replay_from_a_saved_cursor() -> None:
+    rows = dict(asyncio.run(events_poll()).rows)
+    assert rows["first poll"] == "none"
+    assert rows["alice receives"] == "v2" and rows["bob receives"] == "v10"
+    assert rows["alice back, saved cursor"] == "v3 v4"
+    assert rows["same cursor again"] == "v3 v4, same eventIds"
+
+
+@pytest.mark.integration
+def test_events_push_resumes_a_closed_stream_from_its_cursor() -> None:
+    rows = dict(asyncio.run(events_push()).rows)
+    assert rows["stream open"] == "v2"
+    assert rows["reopened, saved cursor"] == "v3 v4"
+
+
+@pytest.mark.integration
+def test_events_filter_by_subscription_arguments() -> None:
+    async def run() -> None:
+        async with running_lab() as state:
+            async with events_client(state, scopes=[READ, PROD]) as client:
+                start = await poll_events_mcp(client, DEPLOYMENT_FINISHED)
+                for environment in ("staging", "production"):
+                    await client.call_tool(
+                        "deploy", {"environment": environment, "release": "v2"}
+                    )
+                result = await poll_events_mcp(
+                    client,
+                    DEPLOYMENT_FINISHED,
+                    {"environment": "production"},
+                    cursor=start.cursor,
+                )
+            assert [e.data["environment"] for e in result.events] == ["production"]
+
+    asyncio.run(run())
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("method", ["events/list", "events/poll", "events/stream"])
+def test_events_require_the_read_scope(method: str) -> None:
+    async def run() -> None:
+        async with running_lab() as state:
+            async with httpx2.AsyncClient(trust_env=False) as client:
+                response = await client.post(
+                    state.resource,
+                    headers={"Authorization": f"Bearer {state.mint([PROD])}"},
+                    json={"method": method, "params": {"name": DEPLOYMENT_FINISHED}},
+                )
+            assert response.status_code == 403
+            assert f'scope="{READ}"' in response.headers["www-authenticate"]
 
     asyncio.run(run())

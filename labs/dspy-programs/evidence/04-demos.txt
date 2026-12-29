@@ -3,7 +3,7 @@ compiled.json: 4 demonstrations
 instruction:
   Give the Conventional Commits type of a git commit subject line.
 
- 1. fix       bootstrapped  escape the regex before compiling the user filter
- 2. docs      bootstrapped  add an architecture diagram to the design notes
- 3. refactor  bootstrapped  replace the hand-rolled parser with the shared one
- 4. test      bootstrapped  assert the migration is idempotent when re-run
+ 1. feat      bootstrapped  allow an admin to revoke a session from the users page
+ 2. feat      bootstrapped  send a Slack message when a scan finishes
+ 3. fix       bootstrapped  handle a null tenant on the onboarding callback
+ 4. fix       bootstrapped  escape the regex before compiling the user filter

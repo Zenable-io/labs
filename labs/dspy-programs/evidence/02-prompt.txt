@@ -1,4 +1,4 @@
-answer: feat
+answer: docs
 
 the request DSPy built, in full:
 
@@ -6,7 +6,7 @@ the request DSPy built, in full:
 
 
 
-[2026-09-27T21:23:57.406080]
+[2026-12-24T20:35:36.975835]
 
 System message:
 
@@ -40,8 +40,7 @@ Respond with a JSON object in the following order of fields: `commit_type` (must
 
 Response:
 
-```json
 {
-  "commit_type": "feat"
+  "commit_type": "docs"
 }
-```
+</

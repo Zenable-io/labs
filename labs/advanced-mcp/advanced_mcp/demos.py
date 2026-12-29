@@ -3,9 +3,17 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 
 import httpx2
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp_events import (
+    EventsClientExtension,
+    PollEventsResult,
+    poll_events_mcp,
+    subscribe_events,
+)
 from mcp import Client as SDKClient
 from mcp.client import CacheConfig, InMemoryResponseCacheStore
 from mcp.client.streamable_http import streamable_http_client
@@ -22,6 +30,7 @@ from advanced_mcp.cache import (
     Identity,
     ManualClock,
 )
+from advanced_mcp.events import DEPLOYMENT_FINISHED
 from advanced_mcp.protocol import (
     ALL_SCOPES,
     PROTOCOL,
@@ -49,6 +58,13 @@ def wire_reads(state: LabState) -> int:
     )
 
 
+def streams_opened(state: LabState) -> int:
+    return sum(
+        event.event == "http" and event.details.get("rpc") == "events/stream"
+        for event in state.events
+    )
+
+
 def status_from(result: ReadResourceResult) -> DeploymentStatus:
     return DeploymentStatus.model_validate_json(result.contents[0].text)
 
@@ -67,6 +83,23 @@ async def cached_client(
         transport = streamable_http_client(state.resource, http_client=http)
         async with SDKClient(transport, cache=config) as client:
             yield client
+
+
+def events_client(
+    state: LabState, identity: Identity = ALICE, scopes: list[str] | None = None
+) -> Client:
+    token = state.mint([READ] if scopes is None else scopes, identity=identity)
+    return Client(
+        StreamableHttpTransport(state.resource, auth=token),
+        extensions=[EventsClientExtension()],
+    )
+
+
+async def deploy_staging(client: Client, release: str, key: str | None = None) -> None:
+    await client.call_tool(
+        "deploy",
+        {"environment": "staging", "release": release, "operation_key": key},
+    )
 
 
 async def step_up() -> DemoResult:
@@ -133,7 +166,7 @@ async def auth_errors() -> DemoResult:
             else:
                 message = response.json()["error"]
             rows.append((mode, f"{response.status_code} {message}"))
-    return DemoResult(title="FastMCP 4.0.11 authorization responses", rows=rows)
+    return DemoResult(title="FastMCP 4.2.9 authorization responses", rows=rows)
 
 
 async def cache_ttl() -> DemoResult:
@@ -315,6 +348,98 @@ async def retry() -> DemoResult:
         )
 
 
+async def events_poll() -> DemoResult:
+    def releases(result: PollEventsResult) -> str:
+        return " ".join(event.data["release"] for event in result.events) or "none"
+
+    async with running_lab() as state:
+        async with events_client(state) as alice, events_client(state, BOB) as bob:
+            start = await poll_events_mcp(alice, DEPLOYMENT_FINISHED)
+            await deploy_staging(alice, "v2")
+            await deploy_staging(bob, "v10")
+            for_alice = await poll_events_mcp(
+                alice, DEPLOYMENT_FINISHED, cursor=start.cursor
+            )
+            for_bob = await poll_events_mcp(
+                bob, DEPLOYMENT_FINISHED, cursor=start.cursor
+            )
+        # The server keeps nothing per client: a cursor alone resumes a subscription.
+        async with events_client(state) as pipeline:
+            await deploy_staging(pipeline, "v3", key="release-v3")
+            await deploy_staging(pipeline, "v3", key="release-v3")
+            await deploy_staging(pipeline, "v4")
+        async with events_client(state) as alice:
+            missed = await poll_events_mcp(
+                alice, DEPLOYMENT_FINISHED, cursor=for_alice.cursor
+            )
+            again = await poll_events_mcp(
+                alice, DEPLOYMENT_FINISHED, cursor=for_alice.cursor
+            )
+    same_ids = [e.event_id for e in missed.events] == [e.event_id for e in again.events]
+    check(
+        not start.events
+        and releases(for_alice) == "v2"
+        and releases(for_bob) == "v10"
+        and releases(missed) == "v3 v4"
+        and same_ids,
+        "Event polling behavior changed",
+    )
+    return DemoResult(
+        title="Poll for events",
+        rows=[
+            ("first poll", releases(start)),
+            ("alice receives", releases(for_alice)),
+            ("bob receives", releases(for_bob)),
+            ("alice offline", "v3 deployed, v3 retried, v4 deployed"),
+            ("alice back, saved cursor", releases(missed)),
+            ("same cursor again", f"{releases(again)}, same eventIds"),
+        ],
+    )
+
+
+async def events_push() -> DemoResult:
+    async with running_lab(streaming=True) as state:
+        async with events_client(state) as alice, events_client(state) as pipeline:
+            start = await poll_events_mcp(alice, DEPLOYMENT_FINISHED)
+
+            async def next_releases(
+                cursor: str | None, count: int
+            ) -> tuple[list[str], str | None]:
+                subscription = subscribe_events(
+                    alice, DEPLOYMENT_FINISHED, cursor=cursor, delivery="push"
+                )
+                received: list[str] = []
+                async with asyncio.timeout(10), aclosing(aiter(subscription)) as events:
+                    async for event in events:
+                        received.append(event.data["release"])
+                        if len(received) == count:
+                            break
+                return received, subscription.cursor
+
+            listening = asyncio.create_task(next_releases(start.cursor, 1))
+            while not streams_opened(state):
+                await asyncio.sleep(0.01)
+            await deploy_staging(pipeline, "v2")
+            live, cursor = await listening
+            await deploy_staging(pipeline, "v3")
+            await deploy_staging(pipeline, "v4")
+            missed, _ = await next_releases(cursor, 2)
+        opened = streams_opened(state)
+    check(
+        live == ["v2"] and missed == ["v3", "v4"] and opened == 2,
+        "Event streaming behavior changed",
+    )
+    return DemoResult(
+        title="Push events over a stream",
+        rows=[
+            ("stream open", " ".join(live)),
+            ("stream closed", "v3 deployed, v4 deployed"),
+            ("reopened, saved cursor", " ".join(missed)),
+            ("streams opened", str(opened)),
+        ],
+    )
+
+
 DEMOS: dict[str, Callable[[], Awaitable[DemoResult]]] = {
     "step-up": step_up,
     "auth-errors": auth_errors,
@@ -324,4 +449,6 @@ DEMOS: dict[str, Callable[[], Awaitable[DemoResult]]] = {
     "cache-server": cache_server,
     "cache-auth": cache_auth,
     "retry": retry,
+    "events-poll": events_poll,
+    "events-push": events_push,
 }

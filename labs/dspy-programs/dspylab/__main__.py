@@ -13,7 +13,7 @@ from typing import Any
 
 import dspy
 from dotenv import load_dotenv
-from dspy.experimental import ReAnchor, TypeSafe
+from dspy.experimental import ReAnchor
 
 from dspylab import jev
 from dspylab import program as lab
@@ -159,7 +159,7 @@ def _jev_program(path: str | None, weights: list[str]) -> dspy.Predict:
     return module
 
 
-def _jev_finish(lm: TypeSafe) -> int:
+def _jev_finish(lm: dspy.LM) -> int:
     live = jev.sent(lm)
     print(f"\n{live} answers from Jev, {len(lm.history) - live} from the cache")
     return 0
@@ -199,14 +199,8 @@ def cmd_jev_ask(args: argparse.Namespace) -> int:
             print(
                 f"{commit_type:<12}{given[commit_type]:>12.3f}{weight:>8g}{given[commit_type] * weight:>10.3f}"
             )
-    request = lm.history[-1]["request"]
-    body = {
-        "model": request["model"],
-        "state": request["state"],
-        "questions": request["questions"],
-    }
-    print(f"\nthe body DSPy posts to {request['base_url']}/v1/systemone:\n")
-    print(json.dumps(body, indent=2))
+    print(f"\nthe body DSPy posts to {lm.engine.base_url}/v1/systemone:\n")
+    print(json.dumps(jev.posted(lm), indent=2))
     return _jev_finish(lm)
 
 

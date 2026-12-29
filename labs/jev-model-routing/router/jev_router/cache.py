@@ -6,8 +6,8 @@ real request in that bucket, never a guess.
 
 Both levels live under a policy fingerprint (`catalog.policy_fingerprint`), so a
 criterion edit retires every entry the moment the process reads the new text.
-The TTL is only a backstop for drift in `jev-latest` itself, which changes under
-a fixed name.
+The TTL is only a backstop for drift in Jev itself, which its host can change
+under a fixed name.
 """
 
 import asyncio

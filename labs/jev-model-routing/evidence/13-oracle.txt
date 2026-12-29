@@ -1,2 +1,2 @@
 asked Jev about 66 distinct messages
-wrote oracle.json under policy 6ecdbc563f806f13
+wrote oracle.json under policy d3dcf15484a115b2

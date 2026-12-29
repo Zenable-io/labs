@@ -4,7 +4,7 @@
 # purpose: the sandbox userland is glibc 2.28, and musl asks nothing of it.
 set -euo pipefail
 
-NONO_VERSION="${NONO_VERSION:-0.79.0}"
+NONO_VERSION="${NONO_VERSION:-0.84.0}"
 ARCH="$(uname -m)"
 ASSET="nono-v${NONO_VERSION}-${ARCH}-unknown-linux-musl.tar.gz"
 BASE="https://github.com/nolabs-ai/nono/releases/download/v${NONO_VERSION}"

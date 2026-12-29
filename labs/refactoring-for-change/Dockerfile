@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Zenable, Inc.
-FROM golang:1.27.1-bookworm AS golang
-FROM eclipse-temurin:21.0.12.1_1-jdk-jammy AS java
-FROM ghcr.io/astral-sh/uv:0.12.23 AS uv
-FROM python:3.14.7-slim-bookworm
+FROM golang:1.27.4-bookworm AS golang
+FROM eclipse-temurin:21.0.13.1_2-jdk-jammy AS java
+FROM ghcr.io/astral-sh/uv:0.13.16 AS uv
+FROM python:3.15.2-slim-bookworm
 
 COPY --from=golang /usr/local/go /usr/local/go
 COPY --from=java /opt/java/openjdk /opt/java/openjdk

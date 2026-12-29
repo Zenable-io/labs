@@ -24,24 +24,24 @@ _This README is only the hands-on lab. The concept walk-through (What we're buil
 
 _~6 min · Hands-on_
 
-First, the `a2a` CLI. It's a single static Go binary with no runtime to install, so we take the tarball straight from the [release](https://github.com/a2aproject/a2a-cli/releases/tag/v0.2.0) and put it in `/usr/local/bin`:
+First, the `a2a` CLI. It's a single static Go binary with no runtime to install, so we take the tarball straight from the [release](https://github.com/a2aproject/a2a-cli/releases/tag/v0.5.0) and put it in `/usr/local/bin`:
 
 ```bash
-curl -sSfL "https://github.com/a2aproject/a2a-cli/releases/download/v0.2.0/a2a_0.2.0_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" \
+curl -sSfL "https://github.com/a2aproject/a2a-cli/releases/download/v0.5.0/a2a_0.5.0_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" \
   | tar -xz -C /tmp a2a
 sudo mkdir -p /usr/local/bin && sudo install -m 0755 /tmp/a2a /usr/local/bin/a2a
 a2a version
 ```
 
 ```console
-$ curl -sSfL "https://github.com/a2aproject/a2a-cli/releases/download/v0.2.0/a2a_0.2.0_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" \
+$ curl -sSfL "https://github.com/a2aproject/a2a-cli/releases/download/v0.5.0/a2a_0.5.0_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" \
 >   | tar -xz -C /tmp a2a
 $ sudo mkdir -p /usr/local/bin && sudo install -m 0755 /tmp/a2a /usr/local/bin/a2a
 $ a2a version
-a2a 0.2.0
-commit:  cacb1e2c3155555bbdb50717c58052f9c19c7b2f
-built:   2026-09-09T11:55:09Z
-go:      go1.25.0
+a2a 0.5.0
+commit:  f89a323cb5b0b933afc73e3f7c29d34c11ea5792
+built:   2026-11-19T15:37:26Z
+go:      go1.26.0
 os/arch: linux/amd64
 ```
 
@@ -188,13 +188,21 @@ a2a card get http://localhost:9001
 ```
 
 ```console
-Error: failed to resolve agent card: card parsing failed: json: cannot unmarshal object into Go struct field .0.schemes.keycloak of type a2a.SecuritySchemeScopes
-hint: check the --agent-card reference (host, full card URL, or local file path)
+Name:         Forecast Agent
+Description:  Deterministic weather forecasts for a small set of cities.
+Version:      1.0.0
+Interfaces:
+  JSONRPC (A2A v1.0)     http://localhost:9001/
+Streaming:    true
+Skills:
+  forecast.lookup      Look up a forecast
 ```
 
-Hmm, that didn't work, and the card is fine: curl read it a moment ago. Look back at the `securityRequirements` block. The scopes arrive as `{"list": ["forecast:read"]}`, which is the ProtoJSON form the 1.0 spec requires and the form the [spec's own sample card](https://a2a-protocol.org/latest/specification/) uses. The Go SDK underneath the CLI only accepts a bare `["forecast:read"]`, so it refuses every card that declares a scope ([a2a-go issue #430](https://github.com/a2aproject/a2a-go/issues/430), open at the time of writing). The Python SDK behind our agents rejects the bare form, so the two official SDKs currently disagree about the spec's own example. Interop between agents written against different SDKs is the whole point of a protocol, and this is what it looks like when it hasn't landed yet.
+It's the same card, read for you: who the agent is, where it listens, and what it can do. This is how we'll reach the agents from here on. Give `a2a` an address with `-a` and it fetches the card, picks an interface, and sends your message there. That's discovery doing its job.
 
-Until that's fixed, we skip card resolution and tell the CLI where the agent is and how to talk to it: `-e http://localhost:9001 --transport jsonrpc`. Those are two facts the card would have supplied, which is worth noticing. Discovery is the part of A2A we're doing by hand for now. Stop Agent A while we look at tokens; we'll start it again alongside Agent B in a moment:
+The summary leaves out one thing you saw with curl: the `securityRequirements` block. The scopes there arrive as `{"list": ["forecast:read"]}`, which is the ProtoJSON form the 1.0 spec requires and the form the [spec's own sample card](https://a2a-protocol.org/latest/specification/) uses. Until September 2026, the Go SDK underneath the CLI only accepted a bare `["forecast:read"]`, so it refused every card that declared a scope ([a2a-go issue #430](https://github.com/a2aproject/a2a-go/issues/430)). The Python SDK behind our agents rejects the bare form, so for a while the two official SDKs disagreed about the spec's own example. Interop between agents written against different SDKs is the whole point of a protocol, so test your card against more than one.
+
+Stop Agent A while we look at tokens; we'll start it again alongside Agent B in a moment:
 
 ```bash
 pkill -f forecast_agent.py || true
@@ -327,8 +335,8 @@ timeout 90 bash -c 'until curl -sf http://localhost:9002/.well-known/agent-card.
   || { cat /tmp/forecast.log /tmp/planner.log; exit 1; }
 
 TOKEN=$(../scripts/get-token.sh workshop-cli workshop-cli-secret)
-a2a send -e http://localhost:9002 --transport jsonrpc --auth "Bearer $TOKEN" "plan a day in Lisbon"
-a2a send -e http://localhost:9002 --transport jsonrpc --auth "Bearer $TOKEN" "plan a day in Reykjavik"
+a2a send -a http://localhost:9002 --auth "Bearer $TOKEN" "plan a day in Lisbon"
+a2a send -a http://localhost:9002 --auth "Bearer $TOKEN" "plan a day in Reykjavik"
 sleep 2 && echo '--- forecast agent log ---' && tail -2 /tmp/forecast.log
 echo '--- planner agent log ---' && tail -2 /tmp/planner.log
 pkill -f forecast_agent.py || true; pkill -f planner_agent.py || true
@@ -341,11 +349,11 @@ $ nohup uv run python planner_agent.py > /tmp/planner.log 2>&1 &
 $ timeout 90 bash -c 'until curl -sf http://localhost:9002/.well-known/agent-card.json >/dev/null; do sleep 1; done' \
 >   || { cat /tmp/forecast.log /tmp/planner.log; exit 1; }
 $ TOKEN=$(../scripts/get-token.sh workshop-cli workshop-cli-secret)
-$ a2a send -e http://localhost:9002 --transport jsonrpc --auth "Bearer $TOKEN" "plan a day in Lisbon"
+$ a2a send -a http://localhost:9002 --auth "Bearer $TOKEN" "plan a day in Lisbon"
 [agent] Plan for Lisbon
   forecast: Lisbon: Clear, 24C, light breeze from the Atlantic
   outdoor: coastal walk, viewpoint at sunset
-$ a2a send -e http://localhost:9002 --transport jsonrpc --auth "Bearer $TOKEN" "plan a day in Reykjavik"
+$ a2a send -a http://localhost:9002 --auth "Bearer $TOKEN" "plan a day in Reykjavik"
 [agent] Plan for Reykjavik
   forecast: Reykjavik: Storm force winds, 4C, horizontal rain
   indoor: thermal pools, museum, long lunch
@@ -368,7 +376,7 @@ Reykjavik runs the traffic the other way too: a severe forecast makes Agent A ca
 > **Pro tip: ask for the wire format** `-o json` prints the protocol-native response instead of the rendered text, which is what you want in a script or a bug report. The `role` is `ROLE_AGENT` because A2A 1.0 serialises enums as their protobuf names:
 >
 > ```console
-> $ a2a send -e http://localhost:9002 --transport jsonrpc --auth "Bearer $TOKEN" -o json "plan a day in Lisbon"
+> $ a2a send -a http://localhost:9002 --auth "Bearer $TOKEN" -o json "plan a day in Lisbon"
 > {
 >   "message": {
 >     "messageId": "1dc6bab4-df71-4128-a32c-8a0bdec71a9f",
@@ -404,15 +412,16 @@ timeout 90 bash -c 'until curl -sf http://localhost:9001/.well-known/agent-card.
 ```
 
 ```bash
-a2a send -e http://localhost:9001 --transport jsonrpc "forecast for Lisbon"; echo "exit=$?"
+a2a send -a http://localhost:9001 "forecast for Lisbon"; echo "exit=$?"
 ```
 
 ```console
 Error: failed to send message: unexpected HTTP status: 401 Unauthorized
+hint: the agent asks for an OAuth token: run `a2a auth login http://localhost:9001`, then retry with --oauth auto (or set oauth: auto in ~/.config/a2a-cli/config.yaml)
 exit=1
 ```
 
-The door was shut and the exit code says so, which is all a script needs. It's less than a client needs, because the server also sent a `WWW-Authenticate` header and a JSON body saying *why*, and the CLI shows neither. For the full set of refusals we go to curl, which shows both. `scripts/negative-tests.sh` isolates exactly one rule per case, so a rejection can only be explained by the rule under test:
+The door was shut and the exit code says so, which is all a script needs. The hint comes from the card, which names the sign-in Agent A expects. We don't need it, because `get-token.sh` already gets our tokens. What the CLI doesn't show is the server's own reason: it sent a `WWW-Authenticate` header and a JSON body saying *why*. For the full set of refusals we go to curl, which shows both. `scripts/negative-tests.sh` isolates exactly one rule per case, so a rejection can only be explained by the rule under test:
 
 ```bash
 ./scripts/negative-tests.sh
@@ -574,7 +583,7 @@ That `if` is the entire trust decision. Everything else in the file is key manag
 > **A live footgun** `create_client` applies `signature_verifier` **only on the path where it resolves the card itself**, that is, when you pass it a URL. Hand it an `AgentCard` object you fetched earlier and verification is silently skipped: the argument is still accepted, no warning is raised, and your code reads exactly as though it's verifying. `a2a_client_util.send_text` passes the URL for exactly this reason.
 
 > [!NOTE]
-> The `a2a` CLI has no card signature verification in 0.2.0; the [CLI specification](https://github.com/a2aproject/a2a-cli/blob/v0.2.0/specification/SPEC.md) lists it as a Tier 3 item. Once it can resolve our cards again, `a2a send -a <url>` against a stranger behaves like the `verify=False` run above, and the `-e` form we've been using never reads a card at all, so the card can't mislead it and can't protect it either.
+> The `a2a` CLI [doesn't check card signatures](https://github.com/a2aproject/a2a-cli/blob/v0.5.0/docs/advanced/security.md#not-protected) either. `a2a send -a <url>` against a stranger behaves like the `verify=False` run above: it connects to whatever URL the card lists and sends your token there. The other form, `a2a send -e <url> --transport jsonrpc`, never reads a card at all, so the card can't mislead it and can't protect it.
 
 ## Cleanup
 

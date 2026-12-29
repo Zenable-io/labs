@@ -10,7 +10,7 @@
 # busybox in and point a HEALTHCHECK at the gateway's own admin API. The admin
 # port is separate from the LLM proxy, so these probes never appear in the
 # access log or metrics the exercise reads.
-FROM ghcr.io/agentgateway/agentgateway:v1.6.0
+FROM ghcr.io/agentgateway/agentgateway:v1.8.1
 COPY --from=busybox:1.36.1-uclibc /bin/busybox /usr/bin/busybox
 HEALTHCHECK --interval=2s --timeout=3s --retries=20 --start-period=2s \
   CMD ["/usr/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:15000/api/config"]

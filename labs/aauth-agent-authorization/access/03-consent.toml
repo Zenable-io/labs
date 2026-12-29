@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Zenable, Inc.
+# Step 3: the relay asks for a scope that changes things, and the Person Server
+# never grants one of those without asking its person.
+[relay]
+access = "auth-token"
+scope = "relay:write"
+
+[echo]
+access = "auth-token"
+scope = "echo:read"

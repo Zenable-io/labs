@@ -2,10 +2,11 @@
 [project]
 name = "advanced-mcp-lab"
 version = "0.1.0"
-description = "MCP step-up authorization, cache isolation, and idempotent retries"
+description = "MCP step-up authorization, cache isolation, idempotent retries, and events"
 requires-python = ">=3.11"
 dependencies = [
-    "fastmcp-slim[client,server]==4.0.11",
+    "fastmcp-events==4.2.9",
+    "fastmcp-slim[client,server]==4.2.9",
     "httpx2>=2.13.1,<3",
     "joserfc>=1.5.0,<2",
     "mcp==2.3.0",

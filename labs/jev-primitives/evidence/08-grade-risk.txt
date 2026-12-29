@@ -1,10 +1,10 @@
 reading: risk
 
 dimension      position  score 0-10   distribution
-testability        0.67        1.86   0:0.45 1:0.46 2:0.08 3:0.01 4:0.00
-specificity        0.87        2.49   0:0.25 1:0.67 2:0.06 3:0.01 4:0.01
-scope              0.90        2.50   0:0.34 1:0.51 2:0.09 3:0.04 4:0.02
+testability        1.46        3.83   0:0.22 1:0.39 2:0.22 3:0.07 4:0.10
+specificity        1.09        2.97   0:0.30 1:0.44 2:0.17 3:0.05 4:0.04
+scope              2.66        6.78   0:0.11 1:0.16 2:0.16 3:0.10 4:0.47
 
-mean of the three 0-10 scores: 2.28
+mean of the three 0-10 scores: 4.53
 `position` is where the answer sits on the level number line, 0 to 4
 `score 0-10` re-weights the same distribution over the anchors

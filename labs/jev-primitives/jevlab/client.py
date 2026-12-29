@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -20,7 +21,7 @@ from pydantic import BaseModel, ConfigDict
 FIXTURE_FILE = Path(__file__).resolve().parent / "fixtures" / "recorded.json"
 
 DEFAULT_BASE_URL = "https://api.us.typesafe.ai"
-DEFAULT_MODEL = "jev-latest"
+DEFAULT_MODEL = "jev-1.16.0"
 
 
 class Recording(BaseModel):
@@ -32,6 +33,16 @@ class Recording(BaseModel):
     fingerprint: str
     model: str
     answers: dict[str, Any]
+
+
+def default_model(base_url: str) -> str:
+    """The pinned Jev, under the name `base_url` knows it by.
+
+    OpenRouter lists a Jev release without the patch number TypeSafe's ids carry.
+    """
+    if urlsplit(base_url).hostname == "openrouter.ai":
+        return DEFAULT_MODEL.rpartition(".")[0]
+    return DEFAULT_MODEL
 
 
 def fingerprint(questions: dict[str, Any]) -> str:
@@ -57,7 +68,7 @@ class JevClient:
         load_dotenv(Path.home() / ".env", override=True)
         self.fixtures = fixtures
         self.base_url = os.environ.get("TYPESAFE_BASE_URL", DEFAULT_BASE_URL)
-        self.model = os.environ.get("TYPESAFE_MODEL", DEFAULT_MODEL)
+        self.model = os.environ.get("TYPESAFE_MODEL") or default_model(self.base_url)
         self._recordings = _load_recordings() if fixtures else {}
         self._key = "" if fixtures else _require_key()
 

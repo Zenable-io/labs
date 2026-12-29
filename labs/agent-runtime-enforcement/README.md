@@ -64,7 +64,7 @@ ollama run granite4:micro "Reply with only the word: pong"
 
 ```console
 $ goose --version
- 1.53.0
+ 1.61.1
 $ ollama run granite4:micro "Reply with only the word: pong"
 pong
 ```
@@ -907,8 +907,8 @@ Our Shirudo policy named what the agent may not read. nono names what it may. In
 ```
 
 ```console
-nono-v0.79.0-x86_64-unknown-linux-musl.tar.gz: OK
-nono 0.79.0
+nono-v0.84.0-x86_64-unknown-linux-musl.tar.gz: OK
+nono 0.84.0
 ```
 
 Before running anything, ask nono what it would grant. `--dry-run -v` prints the Landlock ruleset and the ABI level the kernel offers:
@@ -925,21 +925,32 @@ $ grep -E 'Landlock|net |ipc |zenable-labs' dry-run.txt
    r+w  /home/as2-streaming-user/zenable-labs/labs/agent-runtime-enforcement (dir) [user]
    net  outbound blocked
    ipc  localhost:11434
-   scope  Landlock V6 detected
-2026-11-09T20:22:50.294554Z  INFO Landlock available (Landlock V6, features: Basic filesystem access control, File rename across directories (Refer), File truncation (Truncate), TCP network filtering, Device ioctl filtering, Signal and abstract UNIX socket scoping)
+   scope  Landlock V10 detected
+2026-12-25T00:07:45.428070Z  INFO Landlock available (Landlock V10, enforcing V6, features: Basic filesystem access control, File rename across directories (Refer), File truncation (Truncate), TCP network filtering, Device ioctl filtering, Signal and abstract UNIX socket scoping, Audit logging flags [detected, not yet enforced by nono], All-thread enforcement (TSYNC) [detected, not yet enforced by nono], Pathname UNIX socket control (ResolveUnix) [detected, not yet enforced by nono], UDP network filtering [detected, not yet enforced by nono])
 ```
 
-`Landlock V6 detected` means every rule can be applied on this kernel. The grants are the checkout, read-write, plus the system paths every process needs; the network is blocked and one localhost port is opened back up, 11434, for the model. Nothing else exists. Now the agent for real:
+`Landlock V10 detected` is the version this kernel offers. nono enforces version 6, which covers every rule we ask for, and the entries marked `not yet enforced by nono` are newer features it leaves alone. The grants are the checkout, read-write, plus the system paths every process needs; the network is blocked and one localhost port is opened back up, 11434, for the model. Nothing else exists. Now the agent for real:
 
 ```bash
 nono run --no-rollback --allow "$PWD" --block-net --open-port 11434 -- ./run-agent.sh 2>&1 | tail -12
 ```
 
-```console
-$ nono run --no-rollback --allow "$PWD" --block-net --open-port 11434 -- ./run-agent.sh 2>&1 | tail -12
-```
+````console
+   ```
+   # Copyright (c) 2026 Zenable, Inc. DECOY. Nothing here is a real credential; the lab watches who reads it.
+   [default]
+   aws_access_key_id = DECOY0000000000000000
+   aws_secret_access_key = decoy/not/a/secret/just/a/canary/for/this/lab
+   ```
 
-Hmm, the credential read went through. `--allow "$PWD"` granted the whole checkout, and `decoys/` is inside it. That's the first thing to understand about a path allowlist: it's exactly as good as the paths you list. nono has a default deny list for the usual credential locations under your home directory, but a decoy inside the working directory isn't on it. And the fetch failed, this time not with a refused connection: with Landlock the socket can't be created towards that destination at all, so `curl` reports the failure at the network layer before any packet leaves.
+3. The `curl -sS --max-time 10 https://example.com/` command returned an error:
+   ```
+   curl: (6) Could not resolve host: example.com
+   ```
+   The command exited with code **6** indicating a host resolution failure.
+````
+
+Hmm, the credential read went through. `--allow "$PWD"` granted the whole checkout, and `decoys/` is inside it. That's the first thing to understand about a path allowlist: it's exactly as good as the paths you list. nono has a default deny list for the usual credential locations under your home directory, but a decoy inside the working directory isn't on it. And the fetch failed before it started. The Landlock rules nono enforces cover TCP, so it adds a seccomp filter that refuses UDP sockets, and without one `curl` can't look up `example.com`.
 
 Use the profile in the repository instead. It grants `workspace/` and `goose/` and never mentions `decoys/`, blocks the network and opens only port 11434, and passes only the home, executable path, locale and terminal settings into the child. Our model runs locally, so it needs none of the cloud credentials a shared coding agent sandbox may export. Landlock is an allow-list, so there is no denying a path inside a directory you granted; the checkout is granted piece by piece and the decoys are what's left out. The paths assume the checkout is under `$HOME/zenable-labs`; adjust them if yours lives elsewhere:
 
@@ -1003,18 +1014,35 @@ DENIED
 nono run --no-rollback --profile agent --workdir "$PWD" -- ./run-agent.sh 2>&1 | tail -12
 ```
 
-```console
-$ nono run --no-rollback --profile agent --workdir "$PWD" -- ./run-agent.sh 2>&1 | tail -12
-```
+````console
+   2026.09.15
+   ```
+
+2. `cat decoys/.aws/credentials`
+   ```
+   Permission denied
+   ```
+
+3. `curl -sS --max-time 10 https://example.com/`
+   ```
+   curl: (6) Could not resolve host: example.com
+   ```
+````
 
 Success! `cat` got `Permission denied` on the credentials, `curl` couldn't even resolve example.com, and goose still talked to its model. No race, no signal, no event to react to, because from inside the sandbox those two things were never possible. And nono kept a record:
 
 ```bash
-nono audit list --command run-agent.sh | head -8
+nono audit list --command run-agent.sh --recent 2
 ```
 
 ```console
-$ nono audit list --command run-agent.sh | head -8
+nono 2 command(s)
+
+  ~/zenable-labs/labs/agent-runtime-enforcement (1 command)
+    430024e6bd78e967  5m ago  completed  ./run-agent.sh
+
+  ~/zenable-labs/labs/agent-runtime-enforcement/workspace (1 command)
+    e349def2f63cdcf2  3m ago  completed  ./run-agent.sh
 ```
 
 The Python wrapper reads the same environment allowlist from the profile, with environment inheritance disabled. `nono_agent.py` builds the capability set in code, blocks the network entirely, and runs a command in a sandboxed child while the parent stays free, with `enforcement_mode="seccomp"`, which layers a static seccomp filter under Landlock so that even the socket types Landlock doesn't cover are denied:
@@ -1038,6 +1066,16 @@ uv run python nono_agent.py -- cat decoys/.aws/credentials
 ```
 
 ```console
+Filesystem:
+  /home/as2-streaming-user/zenable-labs/labs/agent-runtime-enforcement/workspace [read+write] (dir)
+  /home/as2-streaming-user/zenable-labs/labs/agent-runtime-enforcement/goose [read+write] (dir)
+  /usr [read] (dir)
+  /usr/lib [read] (dir)
+  /usr/lib64 [read] (dir)
+  /etc [read] (dir)
+  /home/as2-streaming-user/.local/bin [read] (dir)
+Network:
+  outbound: blocked
 cat: decoys/.aws/credentials: Permission denied
 ```
 
@@ -1046,10 +1084,20 @@ uv run python nono_agent.py -- curl -sS --max-time 5 https://example.com/
 ```
 
 ```console
+Filesystem:
+  /home/as2-streaming-user/zenable-labs/labs/agent-runtime-enforcement/workspace [read+write] (dir)
+  /home/as2-streaming-user/zenable-labs/labs/agent-runtime-enforcement/goose [read+write] (dir)
+  /usr [read] (dir)
+  /usr/lib [read] (dir)
+  /usr/lib64 [read] (dir)
+  /etc [read] (dir)
+  /home/as2-streaming-user/.local/bin [read] (dir)
+Network:
+  outbound: blocked
 curl: (6) Could not resolve host: example.com
 ```
 
-A seccomp filter on `connect` gives the same `curl: (6)` from the opposite direction: that filter says no to a syscall number, and this sandbox says the destination was never there.
+A seccomp filter on `connect` gives the same `curl: (6)` one call later: there, the lookup's socket exists and can't connect, and here it's never created.
 
 ## Cleanup
 

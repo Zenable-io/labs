@@ -33,7 +33,7 @@ from jev_router.catalog import (
     RoutingPolicy,
     load_policy,
 )
-from jev_router.config import RouterSettings
+from jev_router.config import JEV_MODEL, RouterSettings, name_at
 from jev_router.corpus import FAMILIES, FAMILY_OF, MESSAGES
 from jev_router.house import HOUSE_FAMILY_OF, HOUSE_MESSAGES, HOUSE_RULE
 from jev_router.measure import build_oracle
@@ -270,7 +270,7 @@ def cmd_seed(args: argparse.Namespace) -> int:
         [
             # jeva's own default names a pinned Jev release that OpenRouter does
             # not serve, so the search asks the model the router asks.
-            f"  --jev-model {_quote(args.jev_model)}",
+            f"  --jev-model {_quote(args.jev_model or _router_jev_model())}",
             f"  --batch-size {args.batch_size}",
             f"  --concurrency {args.concurrency}",
             f"  --max-metric-calls {args.max_metric_calls}",
@@ -286,6 +286,12 @@ def cmd_seed(args: argparse.Namespace) -> int:
     print(script)
     print("run it with `sh " + args.out + "`; it asks you for every label.")
     return 0
+
+
+def _router_jev_model() -> str:
+    """The router's Jev, as the host behind TYPESAFE_BASE_URL names it."""
+    load_dotenv(Path.home() / ".env", override=True)
+    return name_at(os.environ.get("TYPESAFE_BASE_URL", ""), JEV_MODEL)
 
 
 def _sandbox_reflection_model() -> str | None:
@@ -430,7 +436,6 @@ def main(argv: list[str] | None = None) -> int:
     seed.add_argument("--reflection-model", help="LiteLLM model name for GEPA")
     seed.add_argument(
         "--jev-model",
-        default=RouterSettings.model_fields["jev_model"].default,
         help="the Jev model the search evaluates with; the router's by default",
     )
     seed.set_defaults(handler=cmd_seed)
