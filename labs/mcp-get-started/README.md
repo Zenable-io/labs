@@ -71,7 +71,7 @@ Python version:                                                          3.12.16
 Platform:                  Linux-7.2.6-1.el8.elrepo.x86_64-x86_64-with-glibc2.28
 FastMCP root path: /home/as2-streaming-user/zenable-labs/labs/mcp-get-started/.…
 
-🎉 FastMCP update available: 4.2.11
+🎉 FastMCP update available: 4.2.12
 Run: pip install --upgrade fastmcp
 ```
 
@@ -357,10 +357,10 @@ docker compose logs --no-log-prefix
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                FastMCP 4.2.11                                │
+│                                FastMCP 4.2.12                                │
 │                            https://gofastmcp.com                             │
 │                                                                              │
-│                  🖥  Server:      mcp-get-started, 4.2.11                     │
+│                  🖥  Server:      mcp-get-started, 4.2.12                     │
 │                  🚀 Deploy free: https://horizon.prefect.io                  │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -87,7 +87,7 @@ date: Mon, 14 Sep 2026 21:28:22 GMT
 server: uvicorn
 content-type: application/json
 content-length: 74
-www-authenticate: Bearer error="invalid_token", error_description="Authentication required", resource_metadata="http://localhost:9100/.well-known/oauth-protected-resource/mcp"
+www-authenticate: Bearer resource_metadata="http://localhost:9100/.well-known/oauth-protected-resource/mcp"
 
 {"error": "invalid_token", "error_description": "Authentication required"}
 ```
@@ -401,7 +401,7 @@ The output walks every step; the part we care about is step 7 at the end:
 
 [1] Call the MCP server with no token, expect a challenge
       HTTP 401
-      WWW-Authenticate: Bearer error="invalid_token", error_description="Authentication required", resource_metadata="http://localhost...
+      WWW-Authenticate: Bearer resource_metadata="http://localhost:9100/.well-known/oauth-protected-resource/mcp"...
       ✓ resource_metadata -> http://localhost:9100/.well-known/oauth-protected-resource/mcp
 
 [2] Fetch Protected Resource Metadata (RFC 9728)
@@ -510,7 +510,7 @@ uv run python ema_client.py --user alice --scope "findings.read findings.write"
 
 [1] Call the MCP server with no token, expect a challenge
       HTTP 401
-      WWW-Authenticate: Bearer error="invalid_token", error_description="Authentication required", resource_metadata="http://localhost...
+      WWW-Authenticate: Bearer resource_metadata="http://localhost:9100/.well-known/oauth-protected-resource/mcp"...
       ✓ resource_metadata -> http://localhost:9100/.well-known/oauth-protected-resource/mcp
 
 [2] Fetch Protected Resource Metadata (RFC 9728)
@@ -742,7 +742,7 @@ uv run python ema_client.py --audience https://unapproved-vendor.example
 
 [1] Call the MCP server with no token, expect a challenge
       HTTP 401
-      WWW-Authenticate: Bearer error="invalid_token", error_description="Authentication required", resource_metadata="http://localhost...
+      WWW-Authenticate: Bearer resource_metadata="http://localhost:9100/.well-known/oauth-protected-resource/mcp"...
       ✓ resource_metadata -> http://localhost:9100/.well-known/oauth-protected-resource/mcp
 
 [2] Fetch Protected Resource Metadata (RFC 9728)
